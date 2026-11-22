@@ -2,7 +2,7 @@
 
 **Slug:** `016-subscriptions`
 **Репозиторий:** `UnderUndre/undreseller` · **База:** 001–015 (`specs/main/architecture.md`)
-**Статус:** **DRAFT — v1 (2026-11-22; specify; 3 маркера [NEEDS CLARIFICATION] вынесены на решение владельца; готова к resolve → requirements-audit → clarify)**
+**Статус:** **CLARIFIED — v1.1 (2026-11-22; Q1–Q3 резолвлены владельцем 2026-11-22 с делегацией рекомендациям; clarify-дефолты закодированы; готова к requirements-audit → plan)**
 **Триггер / Signal (L1):** директива владельца 2026-11-22 (brainstorm-сессия, лог: `.ai/dialogs/log/2026-11-22-zcode-brainstorm-016-subscriptions.md`): платформа должна поддерживать все три модели удержания клиентов (скидка-членство, визиты по подписке, разовые пакеты) — **и для услуг, и для товаров**. Честная оговорка Reality Gate: L1-спрос отсутствует (0 клиентов в воронке), фича строится как capability шаблона, не как ответ на клиентский сигнал; пилот-валидация — после Wave 1 на живом мастере.
 **Source of truth по бизнесу:** `undreplans/docs/projects/undreseller/undreseller-business-plan.md` v2.7.2. **Business plan: UPDATE REQUIRED (v2.8.0, packaging delta) после clarify, до hardening plan (Constitution VII-B.2):** §3 таблица пакетов получает компонент «членства/пакеты визитов (спека 016)»; §2.4 рекуррентный биллинг = расширение существующего Stripe-шва (PaymentAdapter), НЕ новая внешняя интеграция — Scope Knife «ровно 1 внешняя бизнес-интеграция» не нарушается (ICS Calendar Feed остаётся единственной non-payment интеграцией; ЮKassa-recurring остаётся за швом до L1-сигнала RU).
 **Design references:**
@@ -32,7 +32,7 @@
 1. **MembershipPlan (версионируемый):** `kind` (`visits|discount`), `grantSource` (`package|subscription`), цена в minor units, период, **eligibility = услуги и/или товары** (ссылки на products: bookable-услуги и товары каталога), правила (`rolloverMax`, `expiryDays`, `minTerm`, `pauseAllowed`, `noticePeriodDays`, `noShowBurnsVisit`, `refundRestoresCredit`). Правка плана создаёт новую **неизменяемую PlanVersion**: Stripe Price неизменяем на уровне API (L2), активные подписки доезжают на старой версии.
 2. **CreditLedger (append-only):** журнал визитов клиента: `grant | consume | restore | expire`, каждая запись = сумма + причина + ссылка на источник (заказ пакета / инвойс подписки / бронь / отмена). Двойное списание исключается транзакционностью + advisory lock на клиентский баланс.
 3. **Settlement engine (единая точка):** на входе — набор priced-позиций (позиции брони 014 ИЛИ позиции заказа 001), на выходе — решение: какие позиции покрыты визитами, на какие действует member-скидка (best-of, без стакинга), остаток → обычный charge. Канон `amountMinor` сохраняется: позиции, покрытые визитами, не попадают в chargeable-набор; полный покрытием → `orders.amount = 0` (расширение NONE-канона AG-F2 режимом `MEMBERSHIP_CREDIT`).
-4. **Две волны (поставляется поочерёдно, [NEEDS CLARIFICATION: Q1 — одна поставка или две]):**
+4. **Две волны (резолв Q1: один спек, ДВЕ волны поставкой отдельными релизами):**
    * **Wave 1:** `visits + package` — леджер, settlement, покупка пакета через **существующие** PaymentIntent-рельсы (вебхуки `payment_intent.*` уже есть, Stripe Billing не нужен), баланс «Мои визиты».
    * **Wave 2:** `subscription` (обе kind) + `discount` — Stripe Checkout mode=subscription, новый webhook-контур (`checkout.session.completed`, `customer.subscription.created/updated/deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`), пауза/отмена, напоминания, legal-конверт.
 
@@ -110,12 +110,12 @@
 
 **Why this priority:** Wave 2; механика проще леджера, но зависит от lifecycle-контура подписок.
 
-**Independent Test:** членство −20%, бронь на 100 → charge 80; заказ товаров на 50 → charge 40; minTerm 3 мес → отмена в течение первого срока отклоняется сам-сервисом с объяснением.
+**Independent Test:** членство −20%, бронь на 100 → charge 80; заказ товаров на 50 → charge 40; отмена self-serve доступна всегда (привилегии до конца оплаченного периода, будущие списания остановлены); в первом периоде скидка не действует (`discountAppliesFromPeriod=2`).
 
 **Acceptance Scenarios:**
 
 1. **Given** активное членство −20% и бронь, **When** settlement, **Then** чек −20% на eligibility-позиции, не-eligible позиции по полной.
-2. **Given** два discount-членства у клиента, **When** settlement, **Then** применяется ровно одно (best-of), [NEEDS CLARIFICATION: Q3 — семантика стакинга].
+2. **Given** два discount-членства у клиента, **When** settlement, **Then** применяется ровно одно (best-of: максимальная выгода клиента), второе не расходуется.
 
 ### US6 — Жизненный цикл: пауза, rollover, сгорание, возвраты (P1, Wave 1/2)
 
@@ -174,17 +174,17 @@
   * коллекция `Memberships`: client ↔ PlanVersion, `status` (`active|past_due|paused|canceled|unpaid|expired`), зеркала провайдера (subscription id, last invoice id), период-границы;
   * коллекция `CreditLedger`: append-only (`access.update/delete: () => false`), `type` (`grant|consume|restore|expire`), `amount`, `reason`, `sourceRef`, `expiresAt`; миграции только additive (`CREATE TABLE IF NOT EXISTS`-канон 014 + twin-column правило версионных таблиц).
 * **FR-1602 (Veto-клетка):** конфигурация `kind=discount` + `grantSource=package` отклоняется на сохранении: `422 DISCOUNT_PACKAGE_INVALID`; kind=discount требует `discountPercent` XOR `discountFixedMinor > 0` и `minTermMonths ≥ 1`.
-* **FR-1603 (RBAC планов):** управление планами — [NEEDS CLARIFICATION: Q2 — кто создаёт/правит планы: OWNER only / OWNER+OPERATOR / OWNER + PERFORMER для своих услуг]. Конфигуратор недоступен с app-поверхностей перечисленных вне решения; товары в eligibility — минимум уровень решённой роли.
+* **FR-1603 (RBAC планов, резолв Q2):** `OWNER` управляет всеми планами, включая товарную eligibility и кросс-мастерские планы. `PERFORMER` создаёт/правит планы, покрытые ТОЛЬКО собственными услугами (eligibility ⊆ свои services; чужая/товарная eligibility → 403 PLAN_SCOPE_FORBIDDEN). `OPERATOR` планы не трогает (диспетчерский канон). Конфигуратор: /admin для OWNER, app-поверхность для PERFORMER в своих границах.
 * **FR-1604 (Витрина и покупка пакета, Wave 1):** планы `visits+package` видны на витрине (страница бизнеса/мастера + товары-секции), покупка = обычный orders-чек (канон 001) с логом источника grant'а; покупка требует аутентифицированного клиента (гость → register/login); `i18n` ru/en.
 * **FR-1605 (CreditLedger — транзакционность):** `grant/consume/restore/expire` пишутся в той же транзакции, что и доменное событие (подтверждение брони / заказ / инвойс); advisory lock на баланс клиента; идемпотентность по `(sourceRef, type)`; отрицательный баланс невозможен (consume проверяет и резервирует атомарно).
-* **FR-1606 (Settlement engine):** единая функция решения: вход = priced-позиции (booking items 014 / order items 001) + активные членства клиента; выход = `{coveredByCredit[], discounted[], chargeable[], appliedDiscount, ledgerOps[]}`; результат снапшотится в `settlement_json` интента/заказа; сервер-онли (клиент не присылает discount-инпуты); один discount-источник за settlement, best-of — [NEEDS CLARIFICATION: Q3 — семантика при нескольких членствах].
+* **FR-1606 (Settlement engine):** единая функция решения: вход = priced-позиции (booking items 014 / order items 001) + активные членства клиента; выход = `{coveredByCredit[], discounted[], chargeable[], appliedDiscount, ledgerOps[]}`; результат снапшотится в `settlement_json` интента/заказа; сервер-онли (клиент не присылает discount-инпуты); один discount-источник за settlement, best-of (резолв Q3): при нескольких discount-членствах применяется ровно одно с максимальной выгодой клиента, остальные не расходуются; визит-покрытие приоритетнее скидки (скидка считается на остаток, не покрытый визитами).
 * **FR-1607 (Booking-интеграция, Wave 1):** `bookingService` вызывает settlement до создания PaymentIntent; chargeable-подмножество сохраняет канон 014 (однородный paymentMode, `orders.amount` = списываемая сумма, `assertProviderAmountMatch`); полное покрытие → `orders.amount = 0` без PaymentIntent (NONE-канон AG-F2 + `MEMBERSHIP_CREDIT` в снапшоте); consume на подтверждении (BOOKED), restore при отмене до cutoff канона 014; no-show по политике `noShowBurnsVisit` (позиция, покрытая визитом, не может одновременно наказываться депозитом).
 * **FR-1608 (Shop-интеграция, Wave 1):** checkout товаров проходит тот же settlement; полное покрытие → заказ amount=0 с декрементом инвентаря канона 001; частичное → charge остатка; refund заказа → restore визитов по `refundRestoresCredit`.
 * **FR-1609 (Баланс клиента):** клиентский кабинет (app-поверхность) показывает активные членства, баланс визитов с expiry-датами, историю ledger (свои записи); клиентский TG-бот (004) — команда баланса (P1).
 * **FR-1610 (Expiry):** cron-джоб Payload (канон AutorunCron 004) помечает просроченные визиты записью `expire` (UTC-вычисление, TZ инстанса для дисплея); за N дней до сгорания — уведомление (email + TG outbox).
 * **FR-1611 (Подписка — покупка, Wave 2):** Stripe Checkout `mode=subscription` по PlanVersion; до оплаты отображаются условия (цена, период, правила отмены/паузы/сгорания); timestamp консента логируется; 23h incomplete-окно обрабатывается (`incomplete_expired` → предложение начать заново); ПланВерсия → Stripe Price синхронизируется (Price неизменяем, правка = новая версия + новый Price).
 * **FR-1612 (Webhooks, Wave 2):** обязательный набор `checkout.session.completed`, `customer.subscription.created|updated|deleted`, `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`; верификация подписи (канон 003 rawBody); идемпотентность по event id; **grant визитов строго на `invoice.paid`**; скидка-привилегия строго при `active`; `past_due/unpaid/paused/canceled` → зеркалится в `Memberships.status`; `invoice.payment_failed` → уведомление клиенту (email + TG outbox).
-* **FR-1613 (Discount-членство, Wave 2):** best-of скидка применяется к booking и order чекам на eligibility-позиции; `minTermMonths` блокирует self-serve отмену до истечения; отмена после minTerm — `cancel_at_period_end` семантика (привилегии до конца оплаченного периода).
+* **FR-1613 (Discount-членство, Wave 2):** best-of скидка применяется к booking и order чекам на eligibility-позиции; self-serve отмена ВСЕГДА доступна (legal-паритет; аудиторский фикс G2: `minTermMonths` НЕ блокирует отмену); `minTermMonths` = обязательство, явно подтверждаемое при консенте (дисклеймер «обязательство N мес» до оплаты); анти-абьюз-механика = `discountAppliesFromPeriod` (default 2: первый оплаченный период без скидки, конфигурируемо ≥1); после отмены — `cancel_at_period_end` семантика (привилегии до конца оплаченного периода, последующие списания остановлены).
 * **FR-1614 (Пауза/отмена, Wave 2):** `pauseAllowed=true` → пауза маппится на провайдерский pause-механизм (инвойсы и grant'ы останавливаются, возобновление = новый период); self-serve cancel в клиентском кабинете + клиентский бот; `noticePeriodDays ≤ 60` валидируется на конфигурации.
 * **FR-1615 (Напоминания и dunning, Wave 2):** напоминание о продлении за 7 дней до списания (email/TG); уведомление о неудачном списании с ссылкой на обновление карты; трекинг ретраев — провайдерский (Smart Retries), состояние — по webhook'ам.
 * **FR-1616 (Совместимость 007/013/004):** trust gate/OTP-фаза не меняется (членство не заменяет trust-валидацию записи); aiTriage `item_id` канон не нарушается; `gdprPurge` каскадит членства/леджер клиента (анонимизация, 013-канон); все уведомления через durable outbox (004).
@@ -246,15 +246,22 @@
 
 ---
 
-## 7. Open Questions / Для этапа `/speckit.clarify`
+## 7. Open Questions / Для этапа `/speckit.plan`
 
-1. Q1 (решение в этой сессии): форма поставки — две волны отдельными релизами или всё сразу.
-2. Q2 (решение в этой сессии): RBAC планов.
-3. Q3 (решение в этой сессии): семантика стакинга.
-4. На clarify: free trial для Wave 2 (default: нет в v1 — абьюз-поверхность при 0 клиентов); промокоды как discount-источник (default: вне скоупа); семейные/групповые членства (default: вне скоупа); экспорт deferred revenue отчёта для бухучёта владельца (default: P2, простой CSV).
+1. Q1–Q3 резолвлены 2026-11-22 (см. Clarifications): волны / RBAC / стакинг.
+2. На plan: конфиг идемпотентного ключа grant'а (`invoice.paid` → период подписки), ретеншн consent log, батчинг и мониторинг expiry-крона, конфиг стримов Stripe для white-label (ключи инстанса).
+3. Deferred (P2, после L1-сигнала): deferred revenue CSV для бухучёта владельца; ЮKassa-recurring адаптер.
 
 ---
 
 ## Clarifications
 
-_(заполняется после ответов владельца на Q1–Q3 в этой сессии specify)_
+### Session 2026-11-22
+
+- Q: Форма поставки матрицы планов (одна поставка или две волны)? → A: **Две волны, один спек** (Wave 1 пакеты → пилот спроса → Wave 2 Stripe Billing). Owner pre-approved рекомендацию («твои советы и го дальше»).
+- Q: Кто управляет планами (RBAC)? → A: **OWNER управляет всеми; PERFORMER создаёт/правит планы только со своими услугами; товарная eligibility — OWNER/OPERATOR-уровень.** Owner pre-approved рекомендацию.
+- Q: Семантика стакинга скидок? → A: **Best-of без стакинга**: один discount-источник за settlement (максимальная выгода клиента); визит-покрытие приоритетнее скидки. Owner pre-approved рекомендацию.
+- Q: Free trial для Wave 2? → A: **НЕТ в v1** (абьюз-поверхность при 0 клиентов; Stripe trial — задокументированная точка расширения).
+- Q: Промокоды как discount-источник? → A: **Вне скоупа v1** (member-discount и промокоды не стакингуются; отдельная спека по L1-сигналу).
+- Q: Семейные/групповые членства? → A: **Вне скоупа v1** (одно членство = один клиент).
+- Q: Экспорт deferred revenue для бухучёта владельца? → A: **P2, простой CSV** после L1-сигнала.

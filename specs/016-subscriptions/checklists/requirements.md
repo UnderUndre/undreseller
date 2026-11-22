@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — **3 маркера остаются (допустимый максимум): Q1 форма поставки (две волны vs одна), Q2 RBAC планов, Q3 семантика стакинга. Решение за владельцем; резолв на `/speckit.clarify`.**
+- [x] No [NEEDS CLARIFICATION] markers remain — Q1–Q3 резолвлены владельцем 2026-11-22 (делегация рекомендациям: «твои советы и го дальше»), clarify-дефолты закодированы в §Clarifications / §7.
 - [x] Requirements are testable and unambiguous (FR-1601–1616 в стиле 29148-канона репо)
 - [x] Success criteria are measurable (SC-1601–1606)
 - [x] Success criteria are technology-agnostic
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Items marked incomplete require spec updates before `/speckit.clarify` or `/speckit.plan`.
-- Business plan UPDATE (v2.8.0, packaging delta) — REQUIRED после clarify, до plan hardening (Constitution VII-B.2); помечено в шапке спеки.
+- Все пункты PASS после резолва Q1–Q3 (spec v1.1, CLARIFIED). Аудит-фикс G2 (minTerm vs cancel parity) применён до коммита аудита: FR-1613 переписан (`discountAppliesFromPeriod` вместо блокировки отмены).
+- Business plan UPDATE (v2.8.0, packaging delta) — REQUIRED до plan hardening (Constitution VII-B.2); помечено в шапке спеки.
 - Reality Gate: L1-спрос отсутствует (0 клиентов); фича = capability шаблона по директиве владельца 2026-11-22; пилот валидации — после Wave 1 на живом мастере.
