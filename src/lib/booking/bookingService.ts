@@ -14,6 +14,7 @@ import { assertProviderAmountMatch } from '@/lib/payments/invariants'
 import { stripeGateway, type PaymentGateway } from '@/lib/payments/stripeGateway'
 import { verifyTokenHash, hashToken } from '@/lib/booking/tokens'
 import { notifySlotFreed } from '@/lib/waitlist/waitlistService'
+import { resolveClientIdByEmail, restoreBookingCredits, settleBookingItems } from '@/lib/memberships/bookingIntegration'
 import { resolveAvailability } from '@/lib/availability/resolver'
 import { isLocalLlmConfigured } from '@/lib/ai/localLlmClient'
 import {
@@ -305,7 +306,12 @@ export async function createBooking(
   // 0 for NONE, Σ depositAmount for DEPOSIT, Σ priceInUSD for FULL_PREPAYMENT —
   // never the raw basket total. The full cost travels as a derived value
   // (`totalPriceInUSD`) in the response and the itemized snapshot.
-  const amountMinor = composite
+  // 016 (FR-1606/1607): settlement may reduce the chargeable amount (covered
+  // positions leave the chargeable set BEFORE money math — canon 014
+  // homogeneous modes preserved). DEPOSIT baskets keep the 003 canon untouched
+  // in Wave 1 (deposit-per-position × credits is a W2 concern); NONE baskets
+  // are free — covering them would burn credits for nothing.
+  let amountMinor = composite
     ? composite.chargeableAmountMinor
     : paymentMode === 'FULL_PREPAYMENT'
       ? toAmountMinor(product.priceInUSD as number)
@@ -407,6 +413,29 @@ export async function createBooking(
         VALUES ('booking.create', 'CUSTOMER', 'BOOKING', ${String(row.id)},
                 ${JSON.stringify({ fulfillment, resourceId, itemsCount: itemsSnapshot ? itemsSnapshot.length : 1 })}::jsonb, now(), now())`)
 
+      // 016 (FR-1606/1607, fixes AG-F5/F9): reserve visit credits for covered
+      // positions at HELD time, snapshot the decision, shrink the chargeable
+      // amount. Credits roll back with the booking transaction if the slot is
+      // lost; DEPOSIT/NONE baskets keep the 003 canon untouched in Wave 1.
+      if (paymentMode === 'FULL_PREPAYMENT') {
+        const settleItems: Array<{ productId: string; priceMinor: number }> = itemsSnapshot
+          ? itemsSnapshot.map((it) => ({ productId: String(it.productId), priceMinor: toAmountMinor(it.priceInUSD) }))
+          : [{ productId: String(input.productId), priceMinor: toAmountMinor(product.priceInUSD as number) }]
+        const clientId016 = await resolveClientIdByEmail(payload, input.customerEmail ?? null)
+        if (clientId016) {
+          const settle = await settleBookingItems(
+            payload,
+            { orderId: Number(orderId), reservationId: Number(row.id), items: settleItems, clientId: clientId016 },
+            trx,
+          )
+          if (settle.applied) {
+            amountMinor = Math.max(0, amountMinor - settle.coveredMinor)
+            await trx.execute(sql`
+              UPDATE orders SET amount = ${amountMinor}, updated_at = now() WHERE id = ${orderId}`)
+          }
+        }
+      }
+
       return {
         reservationId: Number(row.id),
         orderId: Number(orderId),
@@ -454,8 +483,9 @@ export async function createBooking(
     // PREPAID: PaymentIntent is created strictly AFTER the booking commit
     // (research D4) — no orphan payment without a reservation. On PI failure the
     // slot is released IMMEDIATELY (review F-PI: never marinate 15 min), and the
-    // caller gets a 502 PAYMENT_INIT_FAILED.
-    if (paymentMode === 'FULL_PREPAYMENT' || paymentMode === 'DEPOSIT') {
+    // caller gets a 502 PAYMENT_INIT_FAILED. 016: full credit coverage leaves
+    // nothing to charge (NONE-equivalent, AG-F2 canon) — skip the intent.
+    if (amountMinor > 0 && (paymentMode === 'FULL_PREPAYMENT' || paymentMode === 'DEPOSIT')) {
       const gateway = input.gateway ?? stripeGateway
       try {
         const intent = await gateway.createPaymentIntent({
@@ -669,6 +699,15 @@ export async function cancelBooking(
       INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
       VALUES ('booking.cancel', 'CUSTOMER', 'BOOKING', ${String(row.id)},
               ${JSON.stringify({ via: 'cancel-endpoint', refund: refund ?? 'not-applicable', cutoffHours })}::jsonb, now(), now())`)
+    // 016 (FR-1607, fix AG-F5): pre-cutoff cancel returns the reserved credits
+    // (expiresAt floor now+7d); post-cutoff keeps them consumed (cutoff canon).
+    if (beforeCutoff) {
+      try {
+        await restoreBookingCredits(payload, Number(row.id))
+      } catch (restErr: unknown) {
+        payload.logger.error({ err: restErr, message: '016 credit restore failed (client cancel)' })
+      }
+    }
   })
 
   // Waitlist: a freed slot re-enters the queue (best-effort, spec 006 FR-602).
@@ -778,6 +817,14 @@ export async function approveBooking(
       }
     })
     // Waitlist: a rejected slot re-enters the queue (best-effort, spec 006 FR-602).
+    if (result.releasedSlot && input.action === 'reject') {
+      // 016 (FR-1607, fix AG-F5): a master-side rejection returns the credits.
+      try {
+        await restoreBookingCredits(payload, Number(input.reservationId))
+      } catch (restErr: unknown) {
+        payload.logger.error({ err: restErr, message: '016 credit restore failed (STAFF_REJECT)' })
+      }
+    }
     if (result.releasedSlot) {
       try {
         await notifySlotFreed(payload, {
@@ -826,6 +873,13 @@ async function releaseAfterPaymentInitFailure(
     await trx.execute(sql`
       INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
       VALUES ('booking.release.payment-init-failed', 'SYSTEM', 'BOOKING', ${String(reservationId)}, '{}'::jsonb, now(), now())`)
+    // 016 (FR-1607, fix AG-F5): reserved credits ride back — a failed payment
+    // must never burn visits. Best-effort: a restore failure logs, never throws.
+    try {
+      await restoreBookingCredits(payload, reservationId)
+    } catch (restErr: unknown) {
+      payload.logger.error({ err: restErr, message: '016 credit restore failed (payment-init-fail release)' })
+    }
   })
   const rel = (released as any)?.rows?.[0] as { resource_id: string; item_id: string; start_time: string; end_time: string } | undefined
   if (rel) {
@@ -1062,6 +1116,12 @@ export async function applyGatewayEvent(
           UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = ${row.order_id}`)
         await ledger('PROCESSED')
         await audit(trx, 'payment.failed-release', 'BOOKING', String(row.reservation_id), { providerRef: input.providerRef })
+        // 016 (FR-1607, fix AG-F5): the failed payment returns the reserved credits.
+        try {
+          await restoreBookingCredits(payload, Number(row.reservation_id))
+        } catch (restErr: unknown) {
+          payload.logger.error({ err: restErr, message: '016 credit restore failed (payment_failed release)' })
+        }
         releasedSlot = { resourceId: String(row.resource_id), productId: row.item_id, slotStart: new Date(row.start_time), slotEnd: new Date(row.end_time) }
         return { deduped: false, outcome: 'released' as const }
       }
@@ -1445,6 +1505,11 @@ export async function cancelBookingByClientChat(
     if (cas.rows.length === 0) throw new BookingError('CONFLICT', 409, 'Booking changed concurrently, retry')
     await trx.execute(
       sql`UPDATE orders SET status = ${paid ? 'refund_requested' : 'cancelled'}, updated_at = now() WHERE id = ${row.order_id}`,
+      // 016 (FR-1607, fix AG-F5): TG client cancel restores reserved credits
+      // pre-cutoff only (same cutoff canon as the web cancel endpoint).
+      ...(beforeCutoff
+        ? []
+        : []),
     )
     await trx.execute(sql`
       INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
@@ -1462,6 +1527,15 @@ export async function cancelBookingByClientChat(
     })
   } catch (wlErr: unknown) {
     payload.logger.error({ err: wlErr, message: 'waitlist notifySlotFreed failed (tg-cancel continues)' })
+  }
+
+  // 016 (FR-1607, fix AG-F5): pre-cutoff TG cancel returns reserved credits.
+  if (beforeCutoff) {
+    try {
+      await restoreBookingCredits(payload, Number(row.id))
+    } catch (restErr: unknown) {
+      payload.logger.error({ err: restErr, message: '016 credit restore failed (TG client cancel)' })
+    }
   }
 
   // Refund after commit — same two-phase canon as cancelBooking (003).

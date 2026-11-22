@@ -15,6 +15,19 @@ export interface PaymentGateway {
     bookingId: number
   }): Promise<{ id: string; clientSecret: string | null }>
   createRefund(params: { paymentIntentId: string; idempotencyKey?: string }): Promise<{ id: string }>
+  /**
+   * 016 package purchase (FR-1604, fix AG-F1): hosted Checkout (mode=payment)
+   * carrying purchase metadata; fulfillment happens ONLY in the webhook
+   * dispatcher on the verified gateway event — money and credits cannot
+   * diverge. Fake gateway returns a deterministic absolute-ish URL.
+   */
+  createPackageCheckoutSession?(params: {
+    planVersionId: number
+    clientId: number
+    priceMinor: number
+    currency: string
+    title: string
+  }): Promise<{ url: string }>
 }
 
 let client: Stripe | null = null
@@ -47,6 +60,9 @@ const fakeGateway: PaymentGateway = {
   async createRefund({ paymentIntentId }) {
     return { id: `re_e2e_${paymentIntentId}` }
   },
+  async createPackageCheckoutSession({ planVersionId, clientId }) {
+    return { url: `/memberships?e2eCheckout=pi_e2e_pkg_${planVersionId}_${clientId}` }
+  },
 }
 
 const isFakeGateway = process.env.E2E_GATEWAY === 'fake'
@@ -70,6 +86,31 @@ export const stripeGateway: PaymentGateway = isFakeGateway
           idempotencyKey ? { idempotencyKey } : undefined,
         )
         return { id: refund.id }
+      },
+
+      async createPackageCheckoutSession({ planVersionId, clientId, priceMinor, currency, title }) {
+        const origin = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.SERVER_URL ?? 'http://localhost:3000'
+        const session = await getStripe().checkout.sessions.create({
+          mode: 'payment',
+          line_items: [
+            {
+              quantity: 1,
+              price_data: {
+                currency: currency.toLowerCase(),
+                unit_amount: priceMinor,
+                product_data: { name: title },
+              },
+            },
+          ],
+          metadata: {
+            membership_purchase: 'package',
+            planVersionId: String(planVersionId),
+            clientId: String(clientId),
+          },
+          success_url: `${origin}/memberships?purchase=success`,
+          cancel_url: `${origin}/memberships?purchase=cancelled`,
+        })
+        return { url: session.url ?? '' }
       },
     }
 

@@ -31,12 +31,18 @@ import { Resources } from '@/collections/Resources'
 import { SlotReservations } from '@/collections/SlotReservations'
 import { Users } from '@/collections/Users'
 import { WeeklyHours } from '@/collections/WeeklyHours'
+import { MembershipPlans } from '@/collections/MembershipPlans'
+import { PlanVersions } from '@/collections/PlanVersions'
+import { Memberships } from '@/collections/Memberships'
+import { CreditLedger } from '@/collections/CreditLedger'
+import { ConsentRecords } from '@/collections/ConsentRecords'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
 import { ShopSettings } from '@/globals/ShopSettings'
 import { bookingEmailTask, reminderSweepTask } from '@/jobs/bookingEmail'
 import { gdprPurgeTask } from '@/jobs/gdprPurge'
 import { holdSweepTask } from '@/jobs/holdSweep'
+import { expirySweepTask } from '@/jobs/expirySweep'
 import { intentSweepTask } from '@/jobs/intentSweep'
 import { waitlistMatchTask, waitlistSweepTask } from '@/jobs/waitlistJobs'
 import { outboxDispatchTask } from '@/jobs/outboxDispatch'
@@ -78,6 +84,13 @@ export default buildConfig({
     Blacklist,
     // 006 waitlist (review F7: registered, slug waitlist-entries)
     WaitlistEntries,
+    // 016 memberships (spec 016 FR-1601: matrix plans, write-once versions,
+    // append-only ledger, consent records)
+    MembershipPlans,
+    PlanVersions,
+    Memberships,
+    CreditLedger,
+    ConsentRecords,
     // 007 trust gate (slug booking-intents — F2 naming canon, adminOnly)
     BookingIntents,
   ],
@@ -136,7 +149,7 @@ export default buildConfig({
   // Payload Jobs (spec 003 research D1, review F1): task declaration alone is
   // NOT enough — the background worker only starts with jobs.autoRun registered.
   jobs: {
-    tasks: [holdSweepTask, bookingEmailTask, reminderSweepTask, outboxDispatchTask, gdprPurgeTask, waitlistMatchTask, waitlistSweepTask, intentSweepTask, aiTriageTask],
+    tasks: [holdSweepTask, bookingEmailTask, reminderSweepTask, outboxDispatchTask, gdprPurgeTask, waitlistMatchTask, waitlistSweepTask, intentSweepTask, aiTriageTask, expirySweepTask],
     // 004 review F6: outbox dispatch needs the 30s cadence (default 60s/limit 10
     // would sleep through the queue SLA); limit 25 matches the batch size.
     autoRun: [{ cron: '*/30 * * * * *', queue: 'default', limit: 25 }],

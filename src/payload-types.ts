@@ -99,6 +99,11 @@ export interface Config {
     'tg-links': TgLink;
     blacklist: Blacklist;
     'waitlist-entries': WaitlistEntry;
+    'membership-plans': MembershipPlan;
+    'plan-versions': PlanVersion;
+    memberships: Membership;
+    'credit-ledger': CreditLedger;
+    'consent-records': ConsentRecord;
     'booking-intents': BookingIntent;
     forms: Form;
     'form-submissions': FormSubmission;
@@ -146,6 +151,11 @@ export interface Config {
     'tg-links': TgLinksSelect<false> | TgLinksSelect<true>;
     blacklist: BlacklistSelect<false> | BlacklistSelect<true>;
     'waitlist-entries': WaitlistEntriesSelect<false> | WaitlistEntriesSelect<true>;
+    'membership-plans': MembershipPlansSelect<false> | MembershipPlansSelect<true>;
+    'plan-versions': PlanVersionsSelect<false> | PlanVersionsSelect<true>;
+    memberships: MembershipsSelect<false> | MembershipsSelect<true>;
+    'credit-ledger': CreditLedgerSelect<false> | CreditLedgerSelect<true>;
+    'consent-records': ConsentRecordsSelect<false> | ConsentRecordsSelect<true>;
     'booking-intents': BookingIntentsSelect<false> | BookingIntentsSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
@@ -195,6 +205,7 @@ export interface Config {
       'waitlist-sweep': TaskWaitlistSweep;
       'intent-sweep': TaskIntentSweep;
       'ai-triage': TaskAiTriage;
+      'expiry-sweep': TaskExpirySweep;
       inline: {
         input: unknown;
         output: unknown;
@@ -1437,6 +1448,138 @@ export interface WaitlistEntry {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "membership-plans".
+ */
+export interface MembershipPlan {
+  id: number;
+  /**
+   * Matrix axis 1: what the plan grants
+   */
+  kind: 'visits' | 'discount';
+  /**
+   * Matrix axis 2: how credits are granted
+   */
+  grantSource: 'package' | 'subscription';
+  active?: boolean | null;
+  ownerRole: 'owner' | 'performer';
+  performerId?: (number | null) | User;
+  currentVersion?: (number | null) | PlanVersion;
+  title: string;
+  description?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "plan-versions".
+ */
+export interface PlanVersion {
+  id: number;
+  plan: number | MembershipPlan;
+  version: number;
+  /**
+   * Units granted per package purchase / billing period (kind=visits only)
+   */
+  visitsCount?: number | null;
+  priceMinor: number;
+  currency: string;
+  interval?: ('month' | 'week' | 'year') | null;
+  discountPercent?: number | null;
+  discountFixedMinor?: number | null;
+  services?: (number | Product)[] | null;
+  products?: (number | Product)[] | null;
+  rules:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Wave 2 (research D7): one immutable Stripe Price per version
+   */
+  stripePriceId?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "memberships".
+ */
+export interface Membership {
+  id: number;
+  client: number | User;
+  planVersion: number | PlanVersion;
+  grantSource: 'package' | 'subscription';
+  /**
+   * Denormalized from the version for settlement filters
+   */
+  kind: 'visits' | 'discount';
+  status: 'active' | 'past_due' | 'paused' | 'canceled' | 'unpaid' | 'expired';
+  currentPeriodStart?: string | null;
+  currentPeriodEnd?: string | null;
+  /**
+   * Wave 2 mirror (research D3)
+   */
+  stripeSubscriptionId?: string | null;
+  stripeLatestInvoiceId?: string | null;
+  /**
+   * Legal parity FR-1613: cancel is ALWAYS available; privileges ride to period end
+   */
+  cancelAtPeriodEnd?: boolean | null;
+  pausedAt?: string | null;
+  canceledAt?: string | null;
+  /**
+   * Required for Wave 2 subscriptions (Repudiation guard)
+   */
+  consentRecord?: (number | null) | ConsentRecord;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "consent-records".
+ */
+export interface ConsentRecord {
+  id: number;
+  client: number | User;
+  planVersion: number | PlanVersion;
+  termsVersion: string;
+  channel: 'web' | 'telegram';
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "credit-ledger".
+ */
+export interface CreditLedger {
+  id: number;
+  client: number | User;
+  membership?: (number | null) | Membership;
+  planVersion?: (number | null) | PlanVersion;
+  type: 'grant' | 'consume' | 'restore' | 'expire';
+  /**
+   * Signed visits: grant/restore > 0, consume/expire < 0
+   */
+  amount: number;
+  /**
+   * Self-FK credit_ledger.grant_id → credit_ledger(id) — lot accounting (fix F3)
+   */
+  grantRef?: (number | null) | CreditLedger;
+  /**
+   * booking:<intentId>:<pos> / order:<id>:<pos> / stripe:in_<id> / cron:expiry:<runId>:<client>:<grant>
+   */
+  sourceRef: string;
+  reason: string;
+  expiresAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "booking-intents".
  */
 export interface BookingIntent {
@@ -1576,7 +1719,8 @@ export interface PayloadJob {
           | 'waitlist-match'
           | 'waitlist-sweep'
           | 'intent-sweep'
-          | 'ai-triage';
+          | 'ai-triage'
+          | 'expiry-sweep';
         taskID: string;
         input?:
           | {
@@ -1621,6 +1765,7 @@ export interface PayloadJob {
         | 'waitlist-sweep'
         | 'intent-sweep'
         | 'ai-triage'
+        | 'expiry-sweep'
       )
     | null;
   queue?: string | null;
@@ -1708,6 +1853,26 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'waitlist-entries';
         value: number | WaitlistEntry;
+      } | null)
+    | ({
+        relationTo: 'membership-plans';
+        value: number | MembershipPlan;
+      } | null)
+    | ({
+        relationTo: 'plan-versions';
+        value: number | PlanVersion;
+      } | null)
+    | ({
+        relationTo: 'memberships';
+        value: number | Membership;
+      } | null)
+    | ({
+        relationTo: 'credit-ledger';
+        value: number | CreditLedger;
+      } | null)
+    | ({
+        relationTo: 'consent-records';
+        value: number | ConsentRecord;
       } | null)
     | ({
         relationTo: 'booking-intents';
@@ -2202,6 +2367,92 @@ export interface WaitlistEntriesSelect<T extends boolean = true> {
   activeCampaignAt?: T;
   notifiedSlotStart?: T;
   notifiedSlotEnd?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "membership-plans_select".
+ */
+export interface MembershipPlansSelect<T extends boolean = true> {
+  kind?: T;
+  grantSource?: T;
+  active?: T;
+  ownerRole?: T;
+  performerId?: T;
+  currentVersion?: T;
+  title?: T;
+  description?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "plan-versions_select".
+ */
+export interface PlanVersionsSelect<T extends boolean = true> {
+  plan?: T;
+  version?: T;
+  visitsCount?: T;
+  priceMinor?: T;
+  currency?: T;
+  interval?: T;
+  discountPercent?: T;
+  discountFixedMinor?: T;
+  services?: T;
+  products?: T;
+  rules?: T;
+  stripePriceId?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "memberships_select".
+ */
+export interface MembershipsSelect<T extends boolean = true> {
+  client?: T;
+  planVersion?: T;
+  grantSource?: T;
+  kind?: T;
+  status?: T;
+  currentPeriodStart?: T;
+  currentPeriodEnd?: T;
+  stripeSubscriptionId?: T;
+  stripeLatestInvoiceId?: T;
+  cancelAtPeriodEnd?: T;
+  pausedAt?: T;
+  canceledAt?: T;
+  consentRecord?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "credit-ledger_select".
+ */
+export interface CreditLedgerSelect<T extends boolean = true> {
+  client?: T;
+  membership?: T;
+  planVersion?: T;
+  type?: T;
+  amount?: T;
+  grantRef?: T;
+  sourceRef?: T;
+  reason?: T;
+  expiresAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "consent-records_select".
+ */
+export interface ConsentRecordsSelect<T extends boolean = true> {
+  client?: T;
+  planVersion?: T;
+  termsVersion?: T;
+  channel?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2960,6 +3211,14 @@ export interface TaskIntentSweep {
  * via the `definition` "TaskAi-triage".
  */
 export interface TaskAiTriage {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskExpiry-sweep".
+ */
+export interface TaskExpirySweep {
   input?: unknown;
   output?: unknown;
 }
