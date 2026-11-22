@@ -12,7 +12,7 @@
 ### `POST /api/memberships/purchase` (auth client; гостя редиректим на register/login канон 001)
 - Body: `{planVersionId: string}` (Zod).
 - Логика: `grantSource=package` → создаёт order (канон 001, PaymentIntent обычный чек) + `grant` леджера по факту `payment_intent.succeeded` (sourceRef `order:<id>`); `grantSource=subscription` (W2) → создаёт Stripe Checkout Session mode=subscription по Price версии + ConsentRecord.
-- Ответ: `201 {orderId, payment: {clientSecret?} } | {checkoutUrl}` (W2).
+- Ответ (с дискриминатором, фикс B1): `201 {type: 'package', orderId, payment: {clientSecret?}}` | `201 {type: 'subscription', checkoutUrl}` (W2).
 - Ошибки: `401 UNAUTHENTICATED`, `404 PLAN_NOT_FOUND`, `409 PLAN_INACTIVE`/`PLAN_VERSION_SUPERSEDED`, `422 DISCOUNT_PACKAGE_INVALID` (попытка купить veto-конфиг), `429` rate-limit (канон 007 RL).
 
 ### `GET /api/memberships/me` (auth client)

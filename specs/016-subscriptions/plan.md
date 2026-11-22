@@ -17,7 +17,7 @@
 **Project Type**: web-приложение (Next.js monolith + Payload admin)
 **Performance Goals**: settlement добавляет ≤2 SQL-запроса к чек-пути; накладные p95 ≤ 20 ms (NFR-1603); expiry-cron батчами ≤500
 **Constraints**: money-канон 003/012/014 не мутируется (`orders.amount` minor units, `assertProviderAmountMatch`, однородный paymentMode chargeable-подмножества); legal-конверт W2 (consent log, cancel parity, reminder ≥7d, notice ≤60d); i18n ru/en
-**Scale/Scope**: 5 коллекций + 2 nullable-колонки, ~15 FR, две волны поставки
+**Scale/Scope**: 5 коллекций + 2 nullable-колонки, 16 FR + 10 NFR, две волны поставки
 **Security Surface & STRIDE Triggers**: новые network endpoints + webhook-обработка денег + off-session биллинг → **STRIDE required** (см. ниже)
 **Database Migration Trigger**: да → Expand-only (Phase 1 only: 5 новых таблиц + 2 nullable-колонки; dual-write/backfill/contract N/A)
 **Supply Chain & Licensing**: MIT/Apache-2.0 (Stripe SDK MIT-подобная Apache-2.0), zero AGPL/GPL, lockfile pnpm verified, 0 новых runtime deps (NFR-1602)
@@ -139,5 +139,5 @@ tests/
 ## Phase-контур поставки
 
 - **Wave 1 (shippable)**: Foundational (коллекции/миграция/ledger/settlement) + US1 (конфигуратор) + US2 (пакеты) + US3 (settlement-интеграции booking/shop) + US6 частично (expiry/restore) + US7 верификации.
-- **Wave 2**: US4 (подписки/Stripe Billing) + US5 (скидка) + US6 остаток (pause/renewal reminders) — не стартует до пилота W1 на живом мастере (Constitution XIV позиция).
+- **Wave 2**: US4 (подписки/Stripe Billing) + US5 (скидка) + US6 остаток (pause/renewal reminders) — не стартует до пилота W1 на живом мастере (Constitution XIV). **Go-порог W2 (квантифицирован, фикс C1): ≥1 живой мастер инстанса с ≥5 проданными пакетами И ≥2 повторными визитами по пакетам за 2 недели пилота; ниже порога W2 в backlog до L1-сигнала.**
 - Разрез волн отражён в tasks.md фазами; каждая волна = независимый shippable инкремент.

@@ -74,7 +74,7 @@ Backfill не требуется: колонки пишутся только н�
 | :--- | :--- |
 | `UNIQUE(credit_ledger.source_ref, type)` | идемпотентность операций (FR-1605) |
 | `INDEX(credit_ledger(client_id, expires_at))` | баланс FIFO + expiry sweep |
-| partial `UNIQUE(memberships(client_id, plan_version_id)) WHERE status IN ('active','past_due','paused')` | одно активное членство на версию |
+| partial `UNIQUE(memberships(client_id, plan_version_id)) WHERE status IN ('active','past_due','paused') AND grant_source='subscription'` | одно активное subscription-членство на версию; **package-покупки создают отдельные строки** (spec §3 «второй пакет = второй независимый grant», тест T014) — фикс F1 analyze#1 |
 | `UNIQUE(memberships.stripe_subscription_id)` | W2 зеркало |
 | `pg_advisory_xact_lock` per-client | серийность операций баланса (D6) |
 

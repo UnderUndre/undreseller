@@ -73,8 +73,8 @@
 
 - [ ] T029 [E2E] [US7] `tests/e2e/memberships.e2e.spec.ts`: W1-петля (купил пакет → записался с визитом → баланс) на `E2E_GATEWAY=fake` (канон 015), seed через `tests/helpers/seed-booking.ts`
 - [ ] T030 [SEC] [US7] Security negative suite (int): tampered/replayed webhook signatures, IDOR `memberships/me`, RBAC-эскалация PERFORMER→чужие планы, rate-limit enforcement на purchase/cancel
-- [ ] T031 [BE] [US7] GDPR purge каскад (013 канон: anonymize memberships, hard-delete леджера) + regression run: 007 trust gate / 013 aiTriage / 004 outbox suites зелёные без правок
-- [ ] T032 [OPS] [US7] Wave 2 go/no-go checklist `specs/016-subscriptions/qa/wave2-gate.md`: evidence пилота W1 на живом мастере (Constitution XIV; Signal ≠ diagnosis, 30–50 touches канон для вердиктов)
+- [ ] T031 [BE] [US7] GDPR purge каскад (013 канон: anonymize memberships, hard-delete леджера) + каскад ухода PERFORMER: его eligibility-планы → inactive, уведомления активных членств через outbox, визиты живут по expiresAt (фикс E1, TC-016-038) + regression run: 007 trust gate / 013 aiTriage / 004 outbox suites зелёные без правок
+- [ ] T032 [OPS] [US7] Wave 2 go/no-go checklist `specs/016-subscriptions/qa/wave2-gate.md`: **Go-порог (фикс C1): ≥1 живой мастер инстанса с ≥5 проданными пакетами И ≥2 повторными визитами по пакетам за 2 недели пилота**; ниже порога W2 в backlog до L1-сигнала (Constitution XIV; Signal ≠ diagnosis)
 
 ## Phase 10 — Polish (sync barrier)
 
@@ -86,6 +86,7 @@
 
 ```
 T003 → T004
+T002 → T005, T006
 T004 → T005, T006
 T004 → T007
 T007 → T008
@@ -100,7 +101,7 @@ T015 → T016
 T005 + T006 → T017
 T015 + T016 + T017 → T018
 T004 + T008 → T019
-T019 + T005 → T020
+T012 + T019 + T005 → T020
 T019 → T021
 T019 + T020 → T022
 T006 + T020 → T023
@@ -113,7 +114,7 @@ T013 + T017 → T029
 T012 + T020 + T024 → T030
 T017 + T020 → T031
 T029 + T031 → T032
-T006 → T033
+T029 + T006 → T033
 T012 + T020 → T034
 T013 + T021 → T035
 ```
@@ -136,7 +137,7 @@ T013 + T021 → T035
 | :--- | :---: | :--- |
 | [SETUP] | 2 | сразу |
 | [DB] | 2 | сразу (T003→T004) |
-| [BE] | 19 | после T004 |
+| [BE] | 22 | после T004 |
 | [FE] | 4 | после T008 |
 | [E2E] | 1 | после T013+T017 |
 | [SEC] | 1 | после T012+T020+T024 |

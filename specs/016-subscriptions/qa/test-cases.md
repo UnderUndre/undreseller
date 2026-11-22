@@ -74,7 +74,7 @@
 
 ## 11. Компатибилити и perf (FR-1616, NFR-1603/1605/1609)
 
-- **TC-016-038** [Regression]: GDPR purge → memberships anonymized, леджер удалён; 007/013/004 suites зелёные без правок.
+- **TC-016-038** [Regression]: GDPR purge → memberships anonymized, леджер удалён; уход PERFORMER → его планы inactive, активные членства уведомлены (outbox), визиты живут по expiresAt (фикс E1); 007/013/004 suites зелёные без правок.
 - **TC-016-039** [Perf]: settlement в чек-пути: query-count assert ≤2 доп. SQL; p95 накладных ≤20 ms (харнесс T033).
 - **TC-016-040** [Negative]: невалидная конфигурация плана в settlement → `422 SETTLEMENT_INVALID` ДО создания PaymentIntent/строк (fail-closed).
 - **TC-016-041/042** [Security]: см. TC-016-030 + IDOR/rate-limit suite T030.
