@@ -373,16 +373,19 @@ test.describe('Frontend', () => {
     test.setTimeout(60_000)
     await loginFromUI(page, adminEmail, adminPassword)
 
-    await page.goto(`${baseURL}/en/account`)
-
+    // Already on /account after loginFromUI — wait for heading + AuthProvider's
+    // email hydration so reset() never clears isDirty mid-fill.
     const heading = page.locator('h1').first()
     await expect(heading).toHaveText('Account settings')
+    await expect(page.locator('input[name="email"]')).toHaveValue(adminEmail)
 
     const nameInput = page.locator('input[name="name"]')
-    const newName = `Test User`
+    const newName = `Test User ${Date.now()}`
     await nameInput.fill(newName)
+    await expect(nameInput).toHaveValue(newName)
 
     const updateButton = page.getByRole('button', { name: 'Update Account' })
+    await expect(updateButton).toBeEnabled()
     await updateButton.click()
 
     const successMessage = page.locator('text=Successfully updated account.')
@@ -499,8 +502,19 @@ test.describe('Frontend', () => {
     await page.goto(`${baseURL}/admin/collections/products/create`)
     const titleInput = page.locator('input#field-title')
     await titleInput.fill('New Product with Variants')
+    // Payload 3.93 slugField() is locked (disabled) by default; click Unlock
+    // so we can fill the required slug before Publish changes.
+    const unlockSlugBtn = page.getByRole('button', { name: 'Unlock' })
+    if (await unlockSlugBtn.isVisible()) {
+      await unlockSlugBtn.click()
+    }
     const slugInput = page.locator('input#field-slug')
     await slugInput.fill('new-product-with-variants')
+    // gallery has minRows: 0 (spec 002), so open a row via Add Gallery first
+    const addGalleryBtn = page.getByRole('button', { name: /Add Gallery/i })
+    if (await addGalleryBtn.isVisible()) {
+      await addGalleryBtn.click()
+    }
     const chooseFromExistingButton = page.getByRole('button', { name: 'Choose from existing' })
     await chooseFromExistingButton.click()
     const firstFileButton = page.locator('button.default-cell__first-cell').first()
