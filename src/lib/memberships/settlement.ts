@@ -99,8 +99,8 @@ export async function loadActiveMemberships(payload: Payload, clientId: number |
     out.push({
       membershipId: Number(r.membership_id),
       kind: r.kind === 'discount' ? 'discount' : 'visits',
-      serviceIds: ((version.services as Array<{ id: number }>) ?? []).map((s) => String(s.id)),
-      productIds: ((version.products as Array<{ id: number }>) ?? []).map((p) => String(p.id)),
+      serviceIds: (Array.isArray(version.services) ? version.services : []).map((s) => (typeof s === 'object' && s !== null ? String((s as { id: unknown }).id) : String(s))).filter((id) => id !== 'undefined'),
+      productIds: (Array.isArray(version.products) ? version.products : []).map((p) => (typeof p === 'object' && p !== null ? String((p as { id: unknown }).id) : String(p))).filter((id) => id !== 'undefined'),
       discountPercent: r.discount_percent === null ? null : Number(r.discount_percent),
       discountFixedMinor: r.discount_fixed_minor === null ? null : Number(r.discount_fixed_minor),
     })

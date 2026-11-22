@@ -8,6 +8,11 @@ import configPromise from '@payload-config'
  * current (sold-to) version snapshot. Server-side eligibility only — the client
  * never sends discount inputs (STRIDE Tampering, FR-1606).
  */
+function relIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map((entry) => (typeof entry === 'object' && entry !== null ? String((entry as { id: unknown }).id) : String(entry))).filter((id) => id !== 'undefined')
+}
+
 export async function GET(_req: NextRequest): Promise<NextResponse> {
   const payload = await getPayload({ config: configPromise })
   const plans = await payload.find({
@@ -33,8 +38,8 @@ export async function GET(_req: NextRequest): Promise<NextResponse> {
       visitsCount: v ? Number(v.visitsCount ?? 0) : null,
       discountPercent: v ? (v.discountPercent === null || v.discountPercent === undefined ? null : Number(v.discountPercent)) : null,
       discountFixedMinor: v ? (v.discountFixedMinor === null || v.discountFixedMinor === undefined ? null : Number(v.discountFixedMinor)) : null,
-      serviceIds: v ? ((v.services as Array<{ id: number }>) ?? []).map((s) => String(s.id)) : [],
-      productIds: v ? ((v.products as Array<{ id: number }>) ?? []).map((x) => String(x.id)) : [],
+      serviceIds: v ? relIds(v.services) : [],
+      productIds: v ? relIds(v.products) : [],
     }
   })
   return NextResponse.json({ plans: out })
