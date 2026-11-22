@@ -11,8 +11,8 @@
 ## Phase 2 — Foundational (sync barrier; блокирует все US)
 
 - [ ] T003 [DB] 5 Payload-коллекций `src/collections/MembershipPlans.ts`, `PlanVersions.ts`, `Memberships.ts`, `CreditLedger.ts`, `ConsentRecords.ts`: `versions:false/drafts:false`, access-control заглушки (FR-1603), Zod-валидация полей в hooks (правила data-model §4.1–4.4)
-- [ ] T004 [DB] Expand-миграция `src/migrations/20261122_000003_memberships.ts`: CREATE TABLE ×5 + `ADD COLUMN IF NOT EXISTS settlement_json jsonb` ×2 (booking_intents, orders) + `UNIQUE(credit_ledger(source_ref,type))` + `INDEX(client_id,expires_at)` + partial unique активных членств + идемпотентный `down()`; raw-SQL через parameterized queries (канон 002/014, Constitution X)
-- [ ] T005 [BE] `src/lib/memberships/creditLedger.ts`: grant/consume/restore/expire с `pg_advisory_xact_lock(hashtext('membership:'||client_id))` + FIFO consume по `expiresAt` + идемпотентность `(sourceRef,type)` + typed inputs/outputs (never `as any`); int-тесты `tests/int/memberships-ledger.int.spec.ts` (adversarial: 2 параллельных consume на одном балансе = ровно одно списание)
+- [ ] T004 [DB] Expand-миграция `src/migrations/20261122_000003_memberships.ts`: CREATE TABLE ×5 (FK `client_id REFERENCES "users"(id)` — канон F8, коллекции `customers` нет) + `ADD COLUMN IF NOT EXISTS settlement_json jsonb` ×2 (booking_intents, orders) + `UNIQUE(credit_ledger(client_id,source_ref,type))` + `INDEX(client_id,expires_at)` + partial unique активных subscription-членств + self-FK `grant_id` леджера + **enum DDL jobs**: `ALTER TYPE enum_payload_jobs_task_slug/_log ADD VALUE IF NOT EXISTS 'expiry-sweep'/'pre-expiry-notify'/'renewal-reminders'` (фикс F7 antigravity, канон 013) + идемпотентный `down()`; raw-SQL через parameterized queries (канон 002/014, Constitution X)
+- [ ] T005 [BE] `src/lib/memberships/creditLedger.ts`: grant/consume/restore/expire с `pg_advisory_xact_lock(hashtext('membership:'||client_id))` + **партионный FIFO**: consume списывает из лота grantId по expiresAt, expire = остаток лота (`grant.amount − Σconsumed − Σexpired`), restore наследует expiresAt гранта с полом `now+7d` (фиксы F2/F3 antigravity) + идемпотентность `(client_id, source_ref, type)` + гранулярный sourceRef + typed inputs/outputs (never `as any`); int-тесты `tests/int/memberships-ledger.int.spec.ts` (adversarial: 2 параллельных consume, лот с частичным расходом не сгорает дважды, мульти-позиционная корзина под одним sourceRef)
 - [ ] T006 [BE] `src/lib/memberships/settlement.ts`: PURE `resolveSettlement` + loader ≤2 SQL (NFR-1603); best-of скидка, визит-приоритет, chargeable-остаток, `MEMBERSHIP_CREDIT` снапшот-метка; int-тесты `tests/int/memberships-settlement.int.spec.ts` (Decision Table: покрытие full/partial/none × скидка present/absent × eligibility in/out)
 
 ## Phase 3 — US1: Конструктор планов (P0) [Story: US1]
@@ -29,16 +29,16 @@
 **Story goal**: клиент покупает пакет и видит баланс. **Independent test**: купить пакет (2 визита) → balance=2; гость получает 401.
 
 - [ ] T011 [BE] [US2] `src/app/api/memberships/plans/route.ts`: GET публичный список активных планов (locale, performerId-фильтр, cap 50) с Zod validation and structured error handling
-- [ ] T012 [BE] [US2] `src/app/api/memberships/purchase/route.ts`: package → order канон 001 (PaymentIntent обычный чек) + hook `payment_intent.succeeded` → `grant` (sourceRef `order:<id>`, expiresAt по правилам версии); auth client required; rate-limit канон 007
-- [ ] T013 [FE] [US2] Витрина планов на странице бизнеса/мастера + кабинет «Мои визиты» (баланс, next expiry, история леджера 50 записей) в `src/app/[locale]/memberships/`; i18n ru/en
+- [ ] T012 [BE] [US2] `src/app/api/memberships/purchase/route.ts`: package → order канон 001 (PaymentIntent обычный чек, plan_version_id в метаданных заказа) + **диспетчер пакетной ветки в `webhookHandlers.ts`/`applyGatewayEvent`** (фикс F1 antigravity: заказ без slot_reservation + с plan_version_id → membership + grant, sourceRef `order:<id>:<posIndex>`; BEFORE записи UNMATCHED) ; auth client required; rate-limit канон 007
+- [ ] T013 [FE] [US2] Витрина планов на странице бизнеса/мастера + кабинет «Мои визиты» (баланс, next expiry, история леджера 50 записей) в `src/app/[locale]/memberships/` + **zero-amount checkout-путь** (фикс F6 antigravity): `CheckoutPage.tsx` кнопка «Оформить за счёт пакета» при полном покрытии (мимо `initiatePayment`), `ConfirmOrder.tsx` подтверждение по `orderId+accessToken` без `payment_intent` в searchParams; i18n ru/en
 - [ ] T014 [BE] [US2] Int-тесты: purchase→grant→balance; гость 401; `PLAN_INACTIVE`/`PLAN_VERSION_SUPERSEDED`; второй пакет того же плана = второй независимый grant
 
 ## Phase 5 — US3: Settlement-интеграции (P0, Wave 1) [Story: US3]
 
 **Story goal**: смешанные корзины booking 014 и shop 001 считаются через единый settlement. **Independent test**: бронь [A покрыт, B нет] → PaymentIntent на B, consume A; полный покрытие → amount=0 без PaymentIntent.
 
-- [ ] T015 [BE] [US3] Settlement-хук в `src/lib/booking/bookingService.ts`: chargeable-подмножество ДО расчёта PaymentIntent, `orders.amount` канон 003/012/014, consume при переходе в BOOKED (existing transition point), снапшот `settlement_json`
-- [ ] T016 [BE] [US3] Restore при отмене до cutoff (канон 014) + no-show сжигает визит по `noShowBurnsVisit` (позиция покрытая визитом не наказывается депозитом) в booking paths
+- [ ] T015 [BE] [US3] Settlement-хук в `src/lib/booking/bookingService.ts`: **резолв clientId lookup `users` по верифицированному `customerEmail`** (фикс F9 antigravity; гость → чистый chargeable), chargeable-подмножество ДО расчёта PaymentIntent, `orders.amount` канон 003/012/014, **consume-резервирование при создании брони (HELD)** (фикс F5: иначе 5 параллельных холдов на один баланс), снапшот `settlement_json`
+- [ ] T016 [BE] [US3] Restore на КАЖДОЙ точке освобождения слота (фикс F5 antigravity, полный список): `holdSweep.ts` (15-мин холд), `payment_intent.payment_failed` (applyGatewayEvent), `releaseAfterPaymentInitFailure`, `STAFF_REJECT` (requiresApproval), `cancelBookingByClientChat` (TG-бот), отмена клиента до cutoff (канон 014); + no-show сжигает визит по `noShowBurnsVisit` (позиция покрытая визитом не наказывается депозитом)
 - [ ] T017 [BE] [US3] Shop checkout settlement-хук (orders 001): частичное/полное покрытие, amount=0 при полном (инвентарь декремент канон), refund → restore по `refundRestoresCredit`
 - [ ] T018 [BE] [US3] Int-тесты `tests/int/memberships-settlement.int.spec.ts` (dopолнение): mixed booking+shop, full coverage amount=0 без PaymentIntent, adversarial double-spend race, golden-path parity 014 (однопозиционная бронь без членств побитово идентична)
 
@@ -47,7 +47,7 @@
 **Story goal**: рекуррентные членства с грантом строго на `invoice.paid`. **Independent test**: checkout → `checkout.session.completed` → active; `invoice.paid` → grant; replay события не даёт второго grant.
 
 - [ ] T019 [BE] [US4] `src/lib/memberships/subscriptionService.ts`: Price-синк per PlanVersion (D7), Checkout session `mode=subscription` через `stripeGateway.ts` delta, ConsentRecord запись, обработка 23h incomplete/`incomplete_expired` (typed contract)
-- [ ] T020 [BE] [US4] Расширение `src/lib/payments/webhookHandlers.ts` на 7 событий (contracts §3): rawBody signature verify + InboxEvent идемпотентность + grant **только** на `invoice.paid` + статус-зеркало Membership
+- [ ] T020 [BE] [US4] Расширение `src/lib/payments/webhookHandlers.ts` на события W2 (contracts §3): rawBody signature verify + **InboxEvent dedup по `event.id` (`evt_xxx`), НЕ object id** (фикс F4 antigravity: `sub_123` один на lifecycle-цепочку и глотал события через ON CONFLICT) + гранты **только** на `invoice.paid` + статус-зеркало Membership; `customer.subscription.created` и `.updated` — раздельные обработчики (фикс F11)
 - [ ] T021 [FE] [US4] Subscribe-поверхность: disclosure-блок условий ДО оплаты, обработка `incomplete_expired` (рестарт), карточка статуса членства в кабинете; i18n ru/en
 - [ ] T022 [BE] [US4] Int-тесты с mock-Stripe harness `tests/int/memberships-webhooks.int.spec.ts`: lifecycle State Transition (incomplete→active→past_due→unpaid/canceled), replay/out-of-order events, ACH delayed (active до оплаты → гранта нет до `invoice.paid`)
 
@@ -63,7 +63,7 @@
 
 **Story goal**: сгорание/перенос/пауза/напоминания без ручной бухгалтерии. **Independent test**: визит старше expiryDays сгорает кроном; пауза останавливает гранты; reminder уходит раз.
 
-- [ ] T026 [BE] [US6] Expiry cron (Payload jobs, батчи ≤500): `expire`-записи по `expiresAt` (UTC) + pre-expiry notify за 7 дней через durable outbox (004)
+- [ ] T026 [BE] [US6] Expiry cron (Payload jobs, батчи ≤500, slugs зарегистрированы в `payload.config.ts` + enum DDL из T004): `expire`-записи по **остатку лота** (фикс F3, `grant.amount − Σconsumed − Σexpired`, sourceRef `cron:expiry:<runId>:<clientId>:<grantId>`) по `expiresAt` (UTC) + pre-expiry notify за 7 дней через durable outbox (004)
 - [ ] T027 [BE] [US6] Renewal reminders (7 дней до `currentPeriodEnd`) + dunning-уведомления на `invoice.payment_failed` (email + TG outbox канон)
 - [ ] T028 [BE] [US6] Int-тесты: BVA expiry (expiresAt ±1s), пауза останавливает гранты и возобновление = новый период, reminder/fire-once идемпотентность
 

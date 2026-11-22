@@ -26,7 +26,7 @@
 ### Membership (`memberships`)
 | Поле | Тип | Правила |
 | :--- | :--- | :--- |
-| `clientId` | → Customers (001) | required; UNIQUE ACTIVE per (client, planVersion): partial unique index |
+| `clientId` | → `users` (канон F8) | required; partial unique `(client_id, plan_version_id)` только для subscription (фикс F1 analyze#1) |
 | `planVersionId` | → PlanVersion | required |
 | `status` | enum `active\|past_due\|paused\|canceled\|unpaid\|expired` | зеркало W2 / прямой active для W1-пакетов |
 | `kind` | derived enum `visits\|discount` | денормализовано из версии для фильтров settlement |
@@ -41,14 +41,15 @@
 ### CreditLedger (`credit_ledger`) — append-only
 | Поле | Тип | Правила |
 | :--- | :--- | :--- |
-| `clientId` | → Customers | required |
+| `clientId` | → `users` (канон ecommerce customers override: `customers.slug='users'`, фикс F8 antigravity) | required |
 | `membershipId` / `planVersionId` | → … | nullable (expire-записи от cron) |
 | `type` | enum `grant\|consume\|restore\|expire` | required |
-| `amount` | integer | `grant/restore > 0`, `consume/expire < 0` (знак в записи; баланс = SUM) |
-| `sourceRef` | text | `booking:<intentId>` / `order:<id>` / `stripe:in_<id>` / `cron:expiry:<runId>` |
+| `amount` | integer (визиты, НЕ деньги) | `grant/restore > 0`, `consume/expire < 0` (знак в записи; баланс = SUM) |
+| `grantId` | self-FK nullable → `credit_ledger(id)` | для consume/restore/expire: партионный учёт лота (фикс F3 antigravity); expire списывает `grant.amount − Σconsumed − Σexpired` |
+| `sourceRef` | text | гранулярный: `booking:<intentId>:<positionIndex>` / `order:<id>:<positionIndex>` / `stripe:in_<id>` / `cron:expiry:<runId>:<clientId>:<grantId>` (фикс F2 antigravity) |
 | `reason` | text | человекочитаемая причина (i18n-ключ) |
-| `expiresAt` | timestamptz nullable | для grant-записей; consume списывает FIFO по expiresAt |
-| Инварианты | — | `access.update/delete: () => false`; `UNIQUE(source_ref, type)` (идемпотентность, FR-1605); `INDEX(client_id, expires_at)`; advisory lock `pg_advisory_xact_lock(hashtext('membership:'\|\|client_id))` на каждую операцию |
+| `expiresAt` | timestamptz nullable | для grant; restore наследует expiresAt гранта с полом `GREATEST(original, now+7d)` (фикс F3) |
+| Инварианты | — | `access.update/delete: () => false`; `UNIQUE(client_id, source_ref, type)` (идемпотентность, FR-1605 — фикс F2); `INDEX(client_id, expires_at)`; advisory lock `pg_advisory_xact_lock(hashtext('membership:'\|\|client_id))` на каждую операцию |
 | PII | — | ноль: только id-ссылки (NFR-1608, GDPR-каскад 013) |
 
 ### ConsentRecord (`consent_records`)
@@ -72,9 +73,10 @@ Backfill не требуется: колонки пишутся только н�
 
 | Индекс | Назначение |
 | :--- | :--- |
-| `UNIQUE(credit_ledger.source_ref, type)` | идемпотентность операций (FR-1605) |
+| `UNIQUE(credit_ledger(client_id, source_ref, type))` | идемпотентность операций per-client (фикс F2 antigravity: глобальный индекс падал 23505 на крон-мульти-клиентах и мульти-корзинах) |
 | `INDEX(credit_ledger(client_id, expires_at))` | баланс FIFO + expiry sweep |
 | partial `UNIQUE(memberships(client_id, plan_version_id)) WHERE status IN ('active','past_due','paused') AND grant_source='subscription'` | одно активное subscription-членство на версию; **package-покупки создают отдельные строки** (spec §3 «второй пакет = второй независимый grant», тест T014) — фикс F1 analyze#1 |
+| `ALTER TYPE enum_payload_jobs_task_slug / enum_payload_jobs_log_task_slug ADD VALUE IF NOT EXISTS` для `expiry-sweep` / `pre-expiry-notify` / `renewal-reminders` + регистрация задач в `src/payload.config.ts` (фикс F7 antigravity, канон 013 `20261118_000001_local_ai_triage.ts:10`) | jobs-очередь Payload иначе падает `22P02 invalid input value for enum` |
 | `UNIQUE(memberships.stripe_subscription_id)` | W2 зеркало |
 | `pg_advisory_xact_lock` per-client | серийность операций баланса (D6) |
 

@@ -33,13 +33,13 @@
 - **TC-016-013** [Smoke]: mixed корзина [A покрыт, B нет] → PaymentIntent только на B, ledger consume A, `settlement_json` снапшот в intent.
 - **TC-016-014** [Smoke]: полное покрытие → `orders.amount=0`, PaymentIntent не создаётся, `MEMBERSHIP_CREDIT` в снапшоте (NONE-канон AG-F2).
 - **TC-016-015** [Exploratory Charter EC-2]: 30 мин на комбинаторику eligibility: пересечение услуг двух планов у одного клиента, товар+услуга в одной корзине, скидка на остаток после визит-покрытия; дефекты фиксируются по шаблону finding.
-- **TC-016-016** [ST-2 State Transition]: lifecycle решения settlement при переходах интента (hold→BOOKED→cancel): consume закрепляется на BOOKED, restore при cancel до cutoff, никакого consume при 409 гонке слота.
+- **TC-016-016** [ST-2 State Transition]: lifecycle решения settlement при переходах интента (hold→BOOKED→cancel): **consume резервируется на HELD** (фикс F5 antigravity), restore на КАЖДОЙ точке освобождения (holdSweep, payment_failed, releaseAfterPaymentInitFailure, STAFF_REJECT, TG-отмена, cancel до cutoff), никакого consume при 409 гонке слота; restore наследует expiresAt гранта с полом now+7d.
 
 ## 6. Booking-интеграция (FR-1607, Risk 15)
 
 - **TC-016-017** [Smoke]: бронь с покрытой+непокрытой позициями в DEPOSIT режиме: PaymentIntent = Σ deposit непокрытых; однородность chargeable-подмножества сохранена (014 канон).
 - **TC-016-018** [Negative]: попытка смешать непокрытые позиции разных paymentMode → `422 MIXED_PAYMENT_MODES` (канон 014 не расширяется).
-- **TC-016-019** [BVA]: cancel ровно на cutoff-границе → restore не применяется (канон 014 cutoff); за минуту до → restore применён.
+- **TC-016-019** [BVA]: cancel ровно на cutoff-границе → restore не применяется (канон 014 cutoff); за минуту до → restore применён с expiresAt = GREATEST(исходный грант, now+7d) (фикс F3).
 - **TC-016-020** [Smoke]: no-show брони с `noShowBurnsVisit=true`: визит сгорает (ledger consume с reason no-show), депозит-канон на chargeable позиции не дублируется.
 
 ## 7. Shop-интеграция (FR-1608)

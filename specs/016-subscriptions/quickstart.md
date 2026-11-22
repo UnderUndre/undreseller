@@ -7,7 +7,7 @@
 ```bash
 cd repos/undreseller
 pnpm install
-cp .env.example .env   # DATABASE_URI, PAYLOAD_SECRET, STRIPE_SECRET_KEY (test), STRIPE_WEBHOOK_SECRET
+cp .env.example .env   # DATABASE_URI, PAYLOAD_SECRET, STRIPE_SECRET_KEY (test), STRIPE_WEBHOOKS_SIGNING_SECRET (имя канон .env.example, фикс F13)
 pnpm dev               # localhost:3000, /admin
 ```
 
