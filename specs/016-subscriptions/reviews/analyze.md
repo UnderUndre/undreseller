@@ -1,71 +1,59 @@
 # SpecKit Analyze: 016-subscriptions
 
 **Reviewer**: analyze (Claude self-consistency)
-**Reviewed at**: 2026-11-22T07:40:00+04:00 (run #2 — re-run после remediation analyze#1)
-**Commit**: 7326ee4 (remediation) · предыдущий run#1: cd4cd0b (VERDICT HIGH), 1f9a55f (артефакты)
-**Artifacts**: spec.md (v1.2), plan.md (v2), research.md, data-model.md (v2), contracts/memberships-api.md (v2), quickstart.md, tasks.md (v2), qa/{rtm-matrix,test-cases,uat-scenarios,regression-suite}.md (v2), requirements-audit.md (PASS), checklists/requirements.md
+**Reviewed at**: 2026-11-22T08:10:00+04:00 (run #3 — re-run после antigravity remediation 13/13)
+**Commit**: a21e61b · trail: run#1 HIGH (`cd4cd0b`) → remediated → run#2 PASS (`38bf304`) → antigravity review CRITICAL (`antigravity.md` @ `38bf304`) → remediation `a21e61b`
+**Artifacts**: spec.md (v1.3), plan.md (v3), data-model.md (v3), contracts/memberships-api.md (v3), tasks.md (v3), quickstart.md, qa/* (v3), reviews/antigravity.md
 
-## Remediation Verification (run #1 → run #2)
+## Remediation Verification (antigravity 13/13)
 
-| ID | Severity | Remediation | Status |
-|----|----------|-------------|--------|
-| F1 | HIGH | data-model §3: partial unique ограничен `grant_source='subscription'`; package-членства = отдельные строки → spec-кейс «второй пакет» и T014 легальны | ✅ RESOLVED |
-| E1 | HIGH | FR-1616 расширен каскадом ухода PERFORMER (планы → inactive, outbox-уведомления, визиты по expiresAt); T031 scope + TC-016-038 обновлены | ✅ RESOLVED |
-| G1 | MEDIUM | Ребро `T012 + T019 + T005 → T020` объявляет shared-file порядок `webhookHandlers.ts` | ✅ RESOLVED |
-| G2 | MEDIUM | Ребро `T002 → T005, T006`; fixtures используются всеми int-наборами через Phase 2 barrier | ✅ RESOLVED |
-| G3 | MEDIUM | Agent Summary: BE = 22 (2+2+22+4+1+1+1+1+1 = 35 ✅) | ✅ RESOLVED |
-| G4 | MEDIUM | Ребро `T029 + T006 → T033` (`[PERF]` после `[E2E]` по dispatch-канону) | ✅ RESOLVED |
-| C1 | MEDIUM | Go-порог W2 квантифицирован: ≥1 мастер, ≥5 пакетов, ≥2 повторных визита / 2 недели (plan.md Wave-контур + T032) | ✅ RESOLVED |
-| F2 | LOW | plan.md Scale/Scope: 16 FR + 10 NFR | ✅ RESOLVED |
-| B1 | LOW | Purchase-ответ с дискриминатором `type: 'package' \| 'subscription'` | ✅ RESOLVED |
-| A1 | LOW | Волновой разрез в трёх артефактах — осознанное дублирование, принято | ⚪ ACCEPTED |
+| ID | Sev | Remediation | Status |
+|----|-----|-------------|--------|
+| AG-F1 | CRITICAL | FR-1604 + contracts §3: пакетная ветка диспетчера в существующем `payment_intent.succeeded` handler (заказ без slot_reservation + plan_version_id → membership + grant ДО записи UNMATCHED); T012 включает webhookHandlers в Wave 1 | ✅ |
+| AG-F2 | CRITICAL | data-model: `UNIQUE(client_id, source_ref, type)` + гранулярный sourceRef (`booking:<intentId>:<posIndex>`, `cron:expiry:<runId>:<clientId>:<grantId>`); T004/T005 | ✅ |
+| AG-F3 | CRITICAL | Партионный учёт: self-FK `grantId` в леджере; expire = остаток лота; restore пол `GREATEST(original, now+7d)`; FR-1605/1607/1610 + T005/T026 | ✅ |
+| AG-F4 | HIGH | Dedup по `event.id` (`evt_xxx`), НЕ object id; `customer.subscription.created/updated` раздельные обработчики (AG-F11); T020 | ✅ |
+| AG-F5 | HIGH | consume-резервирование на HELD + restore на ВСЕХ точках освобождения (holdSweep, payment_failed, releaseAfterPaymentInitFailure, STAFF_REJECT, cancelBookingByClientChat, cancel до cutoff); FR-1607 + T015/T016 + ST-2 | ✅ |
+| AG-F6 | HIGH | Zero-amount checkout FE: `CheckoutPage` кнопка «за счёт пакета», `ConfirmOrder` подтверждение по orderId+accessToken; FR-1608 + T013 | ✅ |
+| AG-F7 | HIGH | Enum DDL jobs (`ALTER TYPE ... ADD VALUE IF NOT EXISTS` ×3) в T004 + регистрация slugs в payload.config (T026) | ✅ |
+| AG-F8 | MEDIUM | FK `client_id REFERENCES "users"(id)` везде (data-model + T004); customers-коллекции нет | ✅ |
+| AG-F9 | MEDIUM | Резолв clientId по верифицированному `customerEmail` из users; гость → чистый chargeable; FR-1606 + T015 + contracts §4 | ✅ |
+| AG-F10 | MEDIUM | `creditsCount` вместо `amountMinor` в settlement-контракте; `ledgerId` убран из PURE-резолвера (grantId назначает леджер) | ✅ |
+| AG-F11 | MEDIUM | Webhook-таблица: раздельные строки created/updated | ✅ |
+| AG-F12 | LOW | Принято решение: default `discountAppliesFromPeriod=2` сохранён (анти-абьюз решён владельцем в Q-раунде), обязательный disclosure «первый период без скидки» в FR-1611 disclosure-блоке (Checkout, T021) | ✅ (документировано) |
+| AG-F13 | LOW | quickstart env → `STRIPE_WEBHOOKS_SIGNING_SECRET` | ✅ |
 
-## Findings (run #2)
+## Findings (run #3)
 
 | ID | Category | Severity | Location(s) | Summary | Recommendation |
 |----|----------|----------|-------------|---------|----------------|
-| A1 | Duplication | LOW | spec §1.2 / plan.md / tasks.md | Волновой разрез описан трижды (осознанно: каждый артефакт самодостаточен) | Не фиксить |
+| A1 | Duplication | LOW | spec/plan/tasks | Волновой разрез трижды (осознанно) | Не фиксить |
 
 ## Coverage Summary
 
-| Requirement Key | Has Task? | Task IDs | Notes |
-|-----------------|-----------|----------|-------|
-| FR-1601..1616 (16) | ✅ | RTM v2: полное покрытие, включая FR-1616 (T031 + TC-016-038) | 100% |
-| NFR-1601..1610 (10) | ✅ | T001, T004, T006, T030, T031, T033, T035 | 100% |
-| SC-1601..1606 (6) | ✅ | UAT-1..4 + TC-016-039/043 | measurable |
+- FR-1601..1616 (16) ✅ 100% · NFR-1601..1610 (10) ✅ 100% · SC-1601..1606 ✅ (UAT + TC).
+- Wave 1 теперь полностью реализуема: пакет-грант имеет coded path (AG-F1 закрыл «мёртвый контур»).
 
 ## Constitution Alignment Issues
 
-- Нарушений нет. X ✅ (Expand-only, down()); XII ✅ (audit PASS → qa-контур полный, Risk≥20 → DT/ST/EC/UAT); VII ✅ (теги всех стадий); VII-B ✅ (BP v2.8.0 до plan hardening); IX ✅ (planning branch); XIV ✅ (W2-гейт квантифицирован); VI ⏳ (не нарушен: implement не стартовал, внешние ревью впереди).
+- Нарушений нет. X ✅; XI ✅; XII ✅; XIV ✅ (W2-гейт квантифицирован); IX ✅; VII ✅.
 
 ## Commercial / Business Plan Alignment
 
-- Plan files loaded: BP v2.8.0 (`90e6b9e`, `bizplan/016-subscriptions/v1`).
-- Findings: **No commercial drift detected** (чеки лестницы не меняются; Stripe Billing = seam extension; W2 гейт = XIV).
-
-## Unmapped Tasks
-
-- Нет (35/35 тасок в RTM).
+- BP v2.8.0; чеки лестницы не меняются; **No commercial drift detected** (подтверждено antigravity независимо).
 
 ## Metrics
 
-- Total Requirements: 26 (16 FR + 10 NFR)
-- Total Tasks: 35
-- Coverage %: 100% (26/26)
-- Ambiguity count: 0
-- Duplication count: 1 (accepted LOW)
-- CRITICAL count: 0
-- HIGH count: 0
-- MEDIUM count: 0
-- LOW count: 1 (accepted)
+- Total Requirements: 26 · Total Tasks: 35 · Coverage: 100%
+- CRITICAL: 0 · HIGH: 0 · MEDIUM: 0 · LOW: 1 (accepted)
 
 ## VERDICT
 
 ```yaml
 verdict: PASS
 reviewer: analyze
-reviewed_at: 2026-11-22T07:40:00+04:00
-commit: 7326ee4
+reviewed_at: 2026-11-22T08:10:00+04:00
+commit: a21e61b
 critical_count: 0
 high_count: 0
 medium_count: 0
@@ -74,4 +62,4 @@ low_count: 1
 
 ## Next Actions
 
-- Verdict **PASS**: гейт analyze закрыт. Далее `/speckit.review` от ≥2 внешних AI (Codex Desktop / Antigravity / Gemini CLI / Copilot / Claude в независимой сессии) → при ≥2 PASS `/speckit.implement` (Principle VI). W2-фазы (T019–T028) не стартуют до T032-пилота (XIV).
+- Verdict **PASS**. Principle VI: 1 внешний ревьюер (antigravity) дал CRITICAL @ `38bf304`, все 13 находок remediated @ `a21e61b` и верифицированы этим analyze. Для implement без 2-го внешнего PASS требуется owner override (`--override-gate`, лог `reviews/_gate-override.md`) — запрошен у владельца в этой же сессии.
