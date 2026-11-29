@@ -95,6 +95,7 @@ export const MAX_CONFIRMING_FREEZE_MS = 24 * 60 * 60 * 1000;
 
 export type BookingFsmEvent =
   | 'CREATE_BOOKING'
+  | 'CREDIT_COVERED'
   | 'STAFF_APPROVE'
   | 'STAFF_REJECT'
   | 'CUSTOMER_CANCEL'
@@ -317,6 +318,16 @@ function transitionFromHeld(event: BookingFsmEvent, ctx: BookingFsmContext): Fsm
 
     case 'GATEWAY_PARTIALLY_PAID':
       return reject('GATEWAY_PARTIALLY_PAID is only valid from PAYMENT_PENDING (a quoted payment must exist)');
+
+    case 'CREDIT_COVERED':
+      // 017 (FR-1711): a fully credit-covered booking has no PaymentIntent to
+      // wait for — the hold TTL must NOT apply (fix: covered bookings died on
+      // holdSweep). Approval-required flows park in PENDING_APPROVAL; direct
+      // flows confirm immediately. Credits are already reserved at HELD.
+      return ok(ctx.requiresApproval ? 'PENDING_APPROVAL' : 'CONFIRMED', {
+        holdExpiresAt: null,
+        holdFrozenAt: null,
+      });
 
     case 'GATEWAY_FAILED':
     case 'GATEWAY_EXPIRED':

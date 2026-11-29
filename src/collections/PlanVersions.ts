@@ -59,5 +59,6 @@ export const PlanVersions: CollectionConfig = {
     { name: 'rules', type: 'json', required: true },
     { name: 'stripePriceId', type: 'text', admin: { description: 'Wave 2 (research D7): one immutable Stripe Price per version' } },
   ],
+  indexes: [{ unique: true, fields: ['plan', 'version'] }],
   timestamps: true,
 }

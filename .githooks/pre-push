@@ -1,0 +1,23 @@
+#!/bin/sh
+# Pre-push quality gate (spec 017 FR-1726, T002): every push runs the same
+# gates CI would. Policy: bypass ONLY via the hotfix carve-out (Constitution IX,
+# `git push --no-verify`) and never on money-path branches.
+
+set -e
+
+if ! docker compose ps postgres >/dev/null 2>&1 || [ -z "$(docker compose ps -q postgres 2>/dev/null)" ]; then
+  echo "pre-push: postgres is not reachable via docker compose."
+  echo "  hint: docker compose --env-file .env up -d postgres"
+  exit 1
+fi
+
+echo "pre-push: pnpm validate (tsc --noEmit)"
+pnpm validate
+
+echo "pre-push: pnpm lint"
+pnpm lint
+
+echo "pre-push: pnpm test:int"
+pnpm test:int
+
+echo "pre-push: all gates green"

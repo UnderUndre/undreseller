@@ -28,7 +28,7 @@ export async function runExpirySweep(payload: Payload, runId: number): Promise<E
         SELECT pg_advisory_xact_lock(hashtext('membership:' || ${lot.clientId}))`)
       const res = await tx.execute(sql`
         INSERT INTO credit_ledger
-          (client_id, membership_id, plan_version_id, type, amount, grant_id, source_ref, reason, expires_at, created_at, updated_at)
+          (client_id, membership_id, plan_version_id, type, amount, grant_ref_id, source_ref, reason, expires_at, created_at, updated_at)
         VALUES (${lot.clientId}, ${lot.membershipId}, ${lot.planVersionId}, 'expire', ${-lot.units},
                 ${lot.grantId}, ${'cron:expiry:' + runId + ':' + lot.clientId + ':' + lot.grantId},
                 'expiry.sweep', null, now(), now())

@@ -53,6 +53,38 @@ describe('booking FSM (legacy parity)', () => {
     });
   });
 
+  describe('CREDIT_COVERED (017 FR-1711, T011)', () => {
+    it('HELD + CREDIT_COVERED (IN_CALL, no approval) → CONFIRMED with hold TTL cleared', () => {
+      const result = transitionBookingFsm('HELD', 'CREDIT_COVERED', {
+        now: new Date('2026-11-30T10:00:00Z'),
+        track: 'PREPAID',
+        requiresApproval: false,
+        holdExpiresAt: new Date('2026-11-30T10:15:00Z'),
+      });
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.state).toBe('CONFIRMED');
+        expect(result.effects.holdExpiresAt).toBeNull();
+        expect(result.effects.holdFrozenAt).toBeNull();
+        expect(result.effects.release).toBeUndefined();
+      }
+    });
+
+    it('HELD + CREDIT_COVERED (OUT_CALL approval) → PENDING_APPROVAL with hold TTL cleared', () => {
+      const result = transitionBookingFsm('HELD', 'CREDIT_COVERED', {
+        now: new Date('2026-11-30T10:00:00Z'),
+        track: 'PREPAID',
+        requiresApproval: true,
+        holdExpiresAt: new Date('2026-11-30T10:15:00Z'),
+      });
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.state).toBe('PENDING_APPROVAL');
+        expect(result.effects.holdExpiresAt).toBeNull();
+      }
+    });
+  });
+
   describe('FREE track', () => {
     it('AVAILABLE + CREATE_BOOKING (IN_CALL, no approval) auto-confirms', () => {
       const r = transitionBookingFsm(

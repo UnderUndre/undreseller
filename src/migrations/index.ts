@@ -4,6 +4,7 @@ import * as migration_20261112_000002_complete_domain_schema from './20261112_00
 import * as migration_20261113_000001_deposit_payment_mode from './20261113_000001_deposit_payment_mode';
 import * as migration_20261118_000001_local_ai_triage from './20261118_000001_local_ai_triage';
 import * as migration_20261118_000002_composite_booking from './20261118_000002_composite_booking';
+import * as migration_20261122_000002_memberships_schema from './20261122_000002_memberships_schema';
 import * as migration_20261122_000003_memberships from './20261122_000003_memberships';
 
 export const migrations = [
@@ -36,6 +37,11 @@ export const migrations = [
     up: migration_20261118_000002_composite_booking.up,
     down: migration_20261118_000002_composite_booking.down,
     name: '20261118_000002_composite_booking',
+  },
+  {
+    up: migration_20261122_000002_memberships_schema.up,
+    down: migration_20261122_000002_memberships_schema.down,
+    name: '20261122_000002_memberships_schema',
   },
   {
     up: migration_20261122_000003_memberships.up,

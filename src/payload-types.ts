@@ -206,6 +206,7 @@ export interface Config {
       'intent-sweep': TaskIntentSweep;
       'ai-triage': TaskAiTriage;
       'expiry-sweep': TaskExpirySweep;
+      'order-refund': TaskOrderRefund;
       inline: {
         input: unknown;
         output: unknown;
@@ -324,6 +325,10 @@ export interface Order {
   status?: OrderStatus;
   amount?: number | null;
   currency?: 'USD' | null;
+  /**
+   * Durable refund attempt UUID (017 FR-1708; admission CAS binding).
+   */
+  refundAttemptId?: string | null;
   accessToken?: string | null;
   /**
    * Stripe PaymentIntent id for PREPAID bookings (spec 003 FR-302)
@@ -1134,6 +1139,18 @@ export interface SlotReservation {
   itemId?: string | null;
   startTime: string;
   endTime: string;
+  /**
+   * Settlement decision snapshot (016 US3; append via domain service only).
+   */
+  settlementJson?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   totalDurationMin: number;
   /**
    * FSM-controlled (bookingFsm kernel). Manual changes disabled — transitions only via the domain service (002+).
@@ -1720,7 +1737,8 @@ export interface PayloadJob {
           | 'waitlist-sweep'
           | 'intent-sweep'
           | 'ai-triage'
-          | 'expiry-sweep';
+          | 'expiry-sweep'
+          | 'order-refund';
         taskID: string;
         input?:
           | {
@@ -1766,6 +1784,7 @@ export interface PayloadJob {
         | 'intent-sweep'
         | 'ai-triage'
         | 'expiry-sweep'
+        | 'order-refund'
       )
     | null;
   queue?: string | null;
@@ -2200,6 +2219,7 @@ export interface SlotReservationsSelect<T extends boolean = true> {
   itemId?: T;
   startTime?: T;
   endTime?: T;
+  settlementJson?: T;
   totalDurationMin?: T;
   status?: T;
   scheduleVersion?: T;
@@ -2795,6 +2815,7 @@ export interface OrdersSelect<T extends boolean = true> {
   status?: T;
   amount?: T;
   currency?: T;
+  refundAttemptId?: T;
   accessToken?: T;
   stripePaymentIntentRef?: T;
   updatedAt?: T;
@@ -3219,6 +3240,14 @@ export interface TaskAiTriage {
  * via the `definition` "TaskExpiry-sweep".
  */
 export interface TaskExpirySweep {
+  input?: unknown;
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskOrder-refund".
+ */
+export interface TaskOrderRefund {
   input?: unknown;
   output?: unknown;
 }

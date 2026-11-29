@@ -77,6 +77,18 @@ export const SlotReservations: CollectionConfig = {
       validate: validateEndTimeAfterStart,
     },
     {
+      name: 'settlementJson',
+      type: 'json',
+      // 017 (FR-1702, T005): read-only settlement snapshot — written ONLY by the
+      // domain service inside the booking transaction; admin/API mutations are
+      // fail-closed (STRIDE Tampering).
+      access: {
+        create: () => false,
+        update: () => false,
+      },
+      admin: { readOnly: true, description: 'Settlement decision snapshot (016 US3; append via domain service only).' },
+    },
+    {
       name: 'totalDurationMin',
       type: 'number',
       required: true,

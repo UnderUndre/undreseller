@@ -71,16 +71,16 @@ function lotBalanceSql(clientId: number) {
       AND (g.expires_at IS NULL OR g.expires_at > now())
   ),
   draw AS (
-    SELECT l.grant_id,
+    SELECT l.grant_ref_id,
            SUM(CASE WHEN l.type IN ('consume', 'expire') THEN -l.amount ELSE 0 END) AS drawn,
            SUM(CASE WHEN l.type = 'restore' THEN l.amount ELSE 0 END) AS given_back
     FROM credit_ledger l
-    WHERE l.client_id = ${clientId} AND l.grant_id IS NOT NULL
-    GROUP BY l.grant_id
+    WHERE l.client_id = ${clientId} AND l.grant_ref_id IS NOT NULL
+    GROUP BY l.grant_ref_id
   )
   SELECT g.id, g.amount - COALESCE(d.drawn, 0) + COALESCE(d.given_back, 0) AS remaining,
          g.expires_at
-  FROM live g LEFT JOIN draw d ON d.grant_id = g.id
+  FROM live g LEFT JOIN draw d ON d.grant_ref_id = g.id
   WHERE g.amount - COALESCE(d.drawn, 0) + COALESCE(d.given_back, 0) > 0
   ORDER BY g.expires_at NULLS LAST, g.id ASC
 `
@@ -99,7 +99,7 @@ export async function grantCredits(
       SELECT pg_advisory_xact_lock(hashtext('membership:' || ${input.clientId}))`)
     const res = await tx.execute(sql`
       INSERT INTO credit_ledger
-        (client_id, membership_id, plan_version_id, type, amount, grant_id, source_ref, reason, expires_at, created_at, updated_at)
+        (client_id, membership_id, plan_version_id, type, amount, grant_ref_id, source_ref, reason, expires_at, created_at, updated_at)
       VALUES (${input.clientId}, ${input.membershipId ?? null}, ${input.planVersionId ?? null}, 'grant',
               ${input.creditsCount}, null, ${input.sourceRef}, ${input.reason},
               ${input.expiresAt ? input.expiresAt.toISOString() : null}, now(), now())
@@ -149,7 +149,7 @@ export async function consumeCredits(
       if (take <= 0) continue
       await tx.execute(sql`
         INSERT INTO credit_ledger
-          (client_id, membership_id, plan_version_id, type, amount, grant_id, source_ref, reason, expires_at, created_at, updated_at)
+          (client_id, membership_id, plan_version_id, type, amount, grant_ref_id, source_ref, reason, expires_at, created_at, updated_at)
         VALUES (${input.clientId}, ${input.membershipId ?? null}, ${input.planVersionId ?? null}, 'consume',
                 ${-take}, ${lot.id}, ${input.sourceRef + ':lot' + lot.id}, ${input.reason}, null, now(), now())`)
       lotsOut.push({ grantId: Number(lot.id), units: take, expiresAt: lot.expires_at })
@@ -187,7 +187,7 @@ export async function restoreCredits(
       SELECT pg_advisory_xact_lock(hashtext('membership:' || ${input.clientId}))`)
     const res = await tx.execute(sql`
       INSERT INTO credit_ledger
-        (client_id, membership_id, plan_version_id, type, amount, grant_id, source_ref, reason, expires_at, created_at, updated_at)
+        (client_id, membership_id, plan_version_id, type, amount, grant_ref_id, source_ref, reason, expires_at, created_at, updated_at)
       VALUES (${input.clientId}, ${input.membershipId ?? null}, ${input.planVersionId ?? null}, 'restore',
               ${input.creditsCount}, null, ${input.sourceRef}, ${input.reason},
               ${effective.toISOString()}, now(), now())
@@ -241,22 +241,22 @@ export async function expiredLotRemainders(
         WHERE g.type = 'grant' AND g.expires_at IS NOT NULL AND g.expires_at <= ${now.toISOString()}
       ),
       draw AS (
-        SELECT l.grant_id,
+        SELECT l.grant_ref_id,
                SUM(CASE WHEN l.type IN ('consume', 'expire') THEN -l.amount ELSE 0 END) AS drawn,
                SUM(CASE WHEN l.type = 'restore' THEN l.amount ELSE 0 END) AS given_back
         FROM credit_ledger l
-        WHERE l.grant_id IS NOT NULL
-        GROUP BY l.grant_id
+        WHERE l.grant_ref_id IS NOT NULL
+        GROUP BY l.grant_ref_id
       )
-      SELECT pg.client_id, pg.id AS grant_id,
+      SELECT pg.client_id, pg.id AS grant_ref_id,
              pg.amount - COALESCE(d.drawn, 0) + COALESCE(d.given_back, 0) AS remaining,
              pg.membership_id, pg.plan_version_id
-      FROM past_grants pg LEFT JOIN draw d ON d.grant_id = pg.id
+      FROM past_grants pg LEFT JOIN draw d ON d.grant_ref_id = pg.id
       WHERE pg.amount - COALESCE(d.drawn, 0) + COALESCE(d.given_back, 0) > 0`,
   })
   return ((res.rows ?? []) as Array<Record<string, unknown>>).map((r) => ({
     clientId: Number(r.client_id),
-    grantId: Number(r.grant_id),
+    grantId: Number(r.grant_ref_id),
     units: Number(r.remaining),
     membershipId: r.membership_id === null || r.membership_id === undefined ? null : Number(r.membership_id),
     planVersionId: r.plan_version_id === null || r.plan_version_id === undefined ? null : Number(r.plan_version_id),

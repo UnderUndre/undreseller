@@ -112,6 +112,23 @@ export const plugins: Plugin[] = [
             return field
           }),
           {
+            // 017 (FR-1708, T005): durable refund attempt binding — nullable UUID
+            // written by the refund admission CAS; metadata-only (no behavioral
+            // meaning), admin-only read, validated shape.
+            name: 'refundAttemptId',
+            type: 'text',
+            maxLength: 36,
+            validate: (value: unknown) => {
+              if (value === undefined || value === null) return true
+              return (
+                typeof value === 'string' &&
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+              ) || 'refundAttemptId must be a UUID'
+            },
+            access: { read: ({ req }) => Boolean(req.user?.roles?.includes('OWNER')) },
+            admin: { description: 'Durable refund attempt UUID (017 FR-1708; admission CAS binding).' },
+          },
+          {
             name: 'accessToken',
             type: 'text',
             unique: true,

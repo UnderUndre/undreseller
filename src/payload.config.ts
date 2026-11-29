@@ -43,6 +43,7 @@ import { bookingEmailTask, reminderSweepTask } from '@/jobs/bookingEmail'
 import { gdprPurgeTask } from '@/jobs/gdprPurge'
 import { holdSweepTask } from '@/jobs/holdSweep'
 import { expirySweepTask } from '@/jobs/expirySweep'
+import { orderRefundTask } from '@/jobs/orderRefund'
 import { intentSweepTask } from '@/jobs/intentSweep'
 import { waitlistMatchTask, waitlistSweepTask } from '@/jobs/waitlistJobs'
 import { outboxDispatchTask } from '@/jobs/outboxDispatch'
@@ -149,7 +150,7 @@ export default buildConfig({
   // Payload Jobs (spec 003 research D1, review F1): task declaration alone is
   // NOT enough — the background worker only starts with jobs.autoRun registered.
   jobs: {
-    tasks: [holdSweepTask, bookingEmailTask, reminderSweepTask, outboxDispatchTask, gdprPurgeTask, waitlistMatchTask, waitlistSweepTask, intentSweepTask, aiTriageTask, expirySweepTask],
+    tasks: [holdSweepTask, bookingEmailTask, reminderSweepTask, outboxDispatchTask, gdprPurgeTask, waitlistMatchTask, waitlistSweepTask, intentSweepTask, aiTriageTask, expirySweepTask, orderRefundTask],
     // 004 review F6: outbox dispatch needs the 30s cadence (default 60s/limit 10
     // would sleep through the queue SLA); limit 25 matches the batch size.
     autoRun: [{ cron: '*/30 * * * * *', queue: 'default', limit: 25 }],
