@@ -187,7 +187,7 @@ POST /api/booking {..., customerNotes?} (≤2000 chars; 007 phase 1→2 DB-ги�
 2. **L2** GiST EXCLUDE-констрейнт `(resource_id WITH =, tstzrange(start,end) WITH &&) WHERE status IN (active)` — 23P01/23505 → 409.
 3. **Идемпотентность**: клиентский `idempotencyKey` unique + 23505-возврат существующего; серверные ключи — `cancel-<orderId>`, `client-cancel-…`, `waitlist-claim-…`; email-guard в `findBookingByIdempotencyKey`.
 Плюс B-tree `(resource_id, start_time)` (p95 < 50 ms) и partial-unique `idempotency_key`. `slotCache` (TTL 20s) — только разгрузка availability, не источник истины.
-Миграции: `src/migrations/` (Expand-only, down.sql дропает только новое).
+Миграции: `src/migrations/` (Expand-only, down.sql дропает только новое). С 017: схема каждой коллекции обязана существовать в миграциях (ручная DDL, порядок — массив `index.ts`), `down()` с защитой от непустых таблиц (только scratch/test), проверка совпадения схем push/migrate в pre-push; `payload migrate:create` запрещён до обновления снапшота (BL-1703).
 
 ## 5. Extension surfaces
 
@@ -212,6 +212,9 @@ POST /api/booking {..., customerNotes?} (≤2000 chars; 007 phase 1→2 DB-ги�
 - Constitution: `.specify/memory/constitution.md` v1.10.1 (app-repo adaptation: pnpm/vitest/playwright; clai-helpers/publish gates N/A).
 - Quality gates: `pnpm validate` · `pnpm lint` · `pnpm test:int` (232) · `pnpm build` · `pnpm generate:types` drift-free · `pnpm audit` 0 H/C · log-hygiene (PCI DSS Req 10).
 - Deploy: Docker image из тегированных коммитов на VPS заказчика; app ≤500 MB RAM (NFR-103); миграции — `payload migrate`; single-instance (`REPLICA_COUNT=1` enforced на буте).
+- Boot-контракт окружения (017): `CLIENT_IP_SOURCE=cloudflare|proxy` обязателен в production (fail-closed; `cloudflare` только за закрытым origin — CF Tunnel/firewall), `E2E_GATEWAY=fake` запрещён в production, `SITE_NAME` — бренд в SEO title.
+- Гейты (017): версионированный `.githooks/pre-push` (`core.hooksPath` через `prepare`) — `pnpm validate` + `pnpm lint` + `pnpm test:int` (вкл. fresh-migrate на scratch-БД и schema-parity); e2e перед go/no-go волны; hosted CI нет.
+- Алерты (017): `outbox-dead` / падения `expiry-sweep` / `gdpr-purge` → email OWNER через Resend (не через Telegram), не чаще 1 раза в час на тип.
 - Deployment runbook (bootstrap владельца до ingress): §4.1.
 
 ## 7. Feature Reference (as-built)
@@ -234,4 +237,5 @@ POST /api/booking {..., customerNotes?} (≤2000 chars; 007 phase 1→2 DB-ги�
 | 014-composite-booking | ✅ implemented | `src/lib/booking/compositeService.ts` (PURE derive) + bookingService/intentService/resolver/route deltas + `Product.addOn` + миграция `20261118_000002_composite_booking` (twin-column `_products_v.version_add_on`) + itemized staffCard/email/confirmation + `tests/int/composite-booking.int.spec.ts` (232/232 int) |
 | 015-e2e-regression-suite | ✅ implemented | `E2E_GATEWAY=fake` (`stripeGateway.ts` + `DepositPayment.tsx`), `playwright.config.ts` (`baseURL` + `workers: 1`), `tests/helpers/seed-booking.ts` (XFF TEST-NET-3, unique future dates, targeted cleanup), UI fixes (SlotGrid items loop, confirmation reservationId lookup, `/book` addOn filter, `[slug]` slug query, composite `ReschedulePicker`), 5 e2e suites (composite/money/tokens/trust/waitlist-admin-i18n) |
 | 016-subscriptions | 🚧 planned (Wave 1 → Wave 2) | матрица планов `kind: visits\|discount` × `grantSource: package\|subscription`: `src/collections/{MembershipPlans,PlanVersions,Memberships,CreditLedger,ConsentRecords}.ts` + `src/lib/memberships/{planService,creditLedger,settlement,subscriptionService}.ts` (settlement = единый PURE resolver для booking 014 + shop 001, `settlement_json` ×2, advisory lock + CAS, грант строго на `invoice.paid`) + webhook-расширение (`+7` событий) + Payload jobs (expiry/reminders) + `tests/int/memberships-*.int.spec.ts` |
+| 017-code-review | 🚧 planned (Setup → Wave A → Wave B) | remediation whole-repo аудита (6 BLOCKER / 12 CRITICAL): миграция `20261122_000002_memberships_schema` (до `000003`) + schema-parity push/migrate; Stripe dedup по `event.id` + business-state CAS; модель лотов с restore-лотами (`credit_ledger.grant_id`); FSM-событие `CREDIT_COVERED`; staff-карточки по отпечатку слота; `src/lib/security/{clientIp,boundedMap}.ts` (`CLIENT_IP_SOURCE`); `src/lib/ops/ownerAlerts.ts`; GDPR retention по времени для всех статусов; `.githooks/pre-push` |
 | Легаси 001–007 (v1.x) | archived (`../undreseller-legacy`) | port-map: `specs/001-.../legacy-port-map.md` |
