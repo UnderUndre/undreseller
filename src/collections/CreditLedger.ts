@@ -31,7 +31,7 @@ export const CreditLedger: CollectionConfig = {
     { name: 'planVersion', type: 'relationship', relationTo: 'plan-versions' },
     { name: 'type', type: 'select', required: true, options: ['grant', 'consume', 'restore', 'expire'] },
     { name: 'amount', type: 'number', required: true, admin: { description: 'Signed visits: grant/restore > 0, consume/expire < 0' } },
-    { name: 'grantRef', type: 'relationship', relationTo: 'credit-ledger', admin: { description: 'Self-FK credit_ledger.grant_id → credit_ledger(id) — lot accounting (fix F3)' } },
+    { name: 'grantRef', type: 'relationship', relationTo: 'credit-ledger', admin: { description: 'Self-FK credit_ledger.grant_ref_id → credit_ledger(id) — lot accounting (fix F3)' } },
     { name: 'sourceRef', type: 'text', required: true, admin: { description: 'booking:<intentId>:<pos> / order:<id>:<pos> / stripe:in_<id> / cron:expiry:<runId>:<client>:<grant>' } },
     { name: 'reason', type: 'text', required: true },
     { name: 'expiresAt', type: 'date' },
