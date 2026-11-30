@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 
 import { hasMinimumRole } from '@/access/roles'
-import { resolveRefundRequest } from '@/lib/booking/refundService'
+import { RefundResolutionError, resolveRefundRequest } from '@/lib/booking/refundService'
 
 /**
  * Staff refund resolution surface (spec 003 FR-304, review F12):
@@ -28,21 +28,28 @@ export async function POST(
   } catch {
     return NextResponse.json({ error: 'INVALID_JSON' }, { status: 400 })
   }
-  const action = body.action === 'approve' || body.action === 'reject' ? body.action : null
-  if (!action) {
-    return NextResponse.json({ error: 'action must be approve|reject' }, { status: 400 })
+  const action = body.action === 'approve' || body.action === 'reject' || body.action === 'retry' ? body.action : null
+  const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : null
+  const changeRecordId = typeof body.changeRecordId === 'string' && body.changeRecordId.trim()
+    ? body.changeRecordId.trim()
+    : undefined
+  if (!action || !reason) {
+    return NextResponse.json({ error: 'action must be approve|reject|retry and reason is required' }, { status: 400 })
   }
 
   try {
     const result = await resolveRefundRequest(payload, {
       orderId: id,
       action,
+      reason,
       actorId: String(user.id),
+      changeRecordId,
     })
-    return NextResponse.json(result)
+    return NextResponse.json(result, { status: result.status === 'refund_requested' ? 202 : 200 })
   } catch (err: unknown) {
-    if (err instanceof Error && err.message === 'ORDER_NOT_FOUND') {
-      return NextResponse.json({ error: 'ORDER_NOT_FOUND' }, { status: 404 })
+    if (err instanceof RefundResolutionError) {
+      if (err.code === 'ORDER_NOT_FOUND') return NextResponse.json({ error: err.code }, { status: 404 })
+      return NextResponse.json({ error: err.code }, { status: 409 })
     }
     return NextResponse.json({ error: 'INTERNAL' }, { status: 500 })
   }
