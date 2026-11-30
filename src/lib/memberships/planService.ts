@@ -1,4 +1,5 @@
 import type { Payload } from 'payload'
+import { sql } from '@payloadcms/db-postgres'
 
 import type { PlanRules } from '@/collections/PlanVersions'
 
@@ -73,6 +74,9 @@ export function validatePlanConfig(input: PlanConfigInput): { rules: PlanRules }
     }
     if (hasPercent && (input.discountPercent as number) <= 0) {
       throw new PlanError('VALIDATION_FAILED', 422, 'discountPercent must be positive')
+    }
+    if (hasPercent && (input.discountPercent as number) > 100) {
+      throw new PlanError('VALIDATION_FAILED', 422, 'discountPercent must not exceed 100')
     }
     if (hasFixed && (input.discountFixedMinor as number) <= 0) {
       throw new PlanError('VALIDATION_FAILED', 422, 'discountFixedMinor must be positive')
@@ -151,14 +155,12 @@ export async function updatePlan(
   input: PlanConfigInput,
 ): Promise<{ versionId: number; versionNumber: number }> {
   const { rules } = validatePlanConfig(input)
-  const plan = await payload.findByID({
-    collection: 'membership-plans',
-    id: planId,
-    overrideAccess: true,
-  })
-  const current = plan.currentVersion as unknown as { version?: number; id?: number } | number | undefined
-  const currentVersionNumber =
-    typeof current === 'object' && current !== null ? Number(current.version ?? 1) : 1
+  const db: any = payload.db
+  // Get max version for this plan (parameterized by plan_id)
+  const maxVersionRes = await db.drizzle.execute(sql`
+    SELECT COALESCE(MAX(version), 0) AS max_version
+    FROM plan_versions WHERE plan = ${planId}`)
+  const currentVersionNumber = Number(maxVersionRes.rows?.[0]?.max_version ?? 0)
   const version = await payload.create({
     collection: 'plan-versions',
     data: {

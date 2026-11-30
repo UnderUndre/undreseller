@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 
 import configPromise from '@payload-config'
+import { getServerSideURL } from '@/utilities/getURL'
 
 import { checkRateLimit, clientIpFrom } from '@/lib/security/rateLimiter'
 
@@ -16,6 +17,13 @@ import { checkRateLimit, clientIpFrom } from '@/lib/security/rateLimiter'
  * (XIV gate) and are rejected here.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // Origin check (FR-1713): reject cross-origin requests
+  const origin = req.headers.get('origin')
+  const siteUrl = getServerSideURL().replace(/\/$/, '')
+  if (origin && origin !== siteUrl) {
+    return NextResponse.json({ error: 'ORIGIN_FORBIDDEN' }, { status: 403 })
+  }
+
   const ip = clientIpFrom(req)
   const rl = checkRateLimit(ip ? `memberships-purchase:${ip}` : null)
   if (!rl.allowed) {
@@ -39,17 +47,29 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'VALIDATION_FAILED' }, { status: 400 })
   }
 
-  const version = await payload.findByID({
-    collection: 'plan-versions',
-    id: Number(planVersionId),
-    depth: 1,
-    overrideAccess: true,
-  })
-  const plan = version.plan as unknown as Record<string, unknown> | null
+  let version: { id: number; plan: unknown; visitsCount: unknown; priceMinor: unknown; currency: unknown } | null = null
+  try {
+    version = await payload.findByID({
+      collection: 'plan-versions',
+      id: Number(planVersionId),
+      depth: 1,
+      overrideAccess: true,
+    }) as { id: number; plan: unknown; visitsCount: unknown; priceMinor: unknown; currency: unknown } | null
+  } catch (err) {
+    // Payload throws on not found - check error name/message
+    if (err instanceof Error && (err.name === 'NotFound' || err.message.includes('Not Found') || err.message.includes('not found'))) {
+      return NextResponse.json({ error: 'PLAN_VERSION_NOT_FOUND' }, { status: 404 })
+    }
+    throw err
+  }
+  if (!version) {
+    return NextResponse.json({ error: 'PLAN_VERSION_NOT_FOUND' }, { status: 404 })
+  }
+  const plan = version.plan as Record<string, unknown> | null
   if (!plan) {
     return NextResponse.json({ error: 'PLAN_NOT_FOUND' }, { status: 404 })
   }
-  const currentVersionId = Number((plan.currentVersion as unknown as { id?: number } | undefined)?.id ?? 0)
+  const currentVersionId = Number((plan.currentVersion as { id?: number } | undefined)?.id ?? 0)
   if (currentVersionId !== Number(version.id)) {
     return NextResponse.json({ error: 'PLAN_VERSION_SUPERSEDED' }, { status: 409 })
   }

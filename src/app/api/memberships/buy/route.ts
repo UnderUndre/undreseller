@@ -4,20 +4,28 @@ import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 
 /**
- * GET /api/memberships/buy?versionId=… (spec 016 FR-1604): convenience entry —
- * auth gate → creates the package checkout session server-side → 302 to the
- * hosted Stripe page (or the e2e fake URL). Guests bounce to login.
+ * GET /api/memberships/buy?versionId=… (spec 016 FR-1604, FR-1713):
+ * convenience entry — validates the version and redirects to the memberships
+ * page with the versionId pre-selected (locale preserved). The actual purchase
+ * is initiated via explicit "Buy" button → POST /api/memberships/purchase.
+ * Guests bounce to login with redirect back.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const payload = await getPayload({ config: configPromise })
   const { user } = await payload.auth({ headers: req.headers })
+  // Extract locale from pathname (e.g., /en/memberships/buy -> 'en')
+  const pathname = req.nextUrl.pathname
+  const localeMatch = pathname.match(/^\/([a-z]{2})\//)
+  const locale = localeMatch?.[1] ?? 'en'
   const origin = req.nextUrl.origin
+  const basePath = `/${locale}`
+
   if (!user) {
-    return NextResponse.redirect(`${origin}/login?redirect=/memberships`, 302)
+    return NextResponse.redirect(`${origin}${basePath}/login?redirect=${basePath}/memberships`, 302)
   }
   const versionId = Number(req.nextUrl.searchParams.get('versionId'))
   if (!Number.isInteger(versionId) || versionId <= 0) {
-    return NextResponse.redirect(`${origin}/memberships?purchase=invalid`, 302)
+    return NextResponse.redirect(`${origin}${basePath}/memberships?purchase=invalid`, 302)
   }
   const version = await payload.findByID({
     collection: 'plan-versions',
@@ -29,24 +37,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const priceMinor = Number(version.priceMinor ?? 0)
   const visitsCount = Number(version.visitsCount ?? 0)
   if (!plan || plan.grantSource !== 'package' || plan.active !== true || priceMinor <= 0 || visitsCount <= 0) {
-    return NextResponse.redirect(`${origin}/memberships?purchase=unavailable`, 302)
+    return NextResponse.redirect(`${origin}${basePath}/memberships?purchase=unavailable`, 302)
   }
-  const { stripeGateway } = await import('@/lib/payments/stripeGateway')
-  try {
-    const createCheckout = stripeGateway.createPackageCheckoutSession
-    if (!createCheckout) {
-      return NextResponse.redirect(`${origin}/memberships?purchase=failed`, 302)
-    }
-    const session = await createCheckout({
-      planVersionId: versionId,
-      clientId: Number(user.id),
-      priceMinor,
-      currency: String(version.currency ?? 'USD'),
-      title: String(plan.title ?? 'Package'),
-    })
-    return NextResponse.redirect(session.url, 302)
-  } catch (err) {
-    payload.logger.error({ err, message: 'membership buy redirect failed' })
-    return NextResponse.redirect(`${origin}/memberships?purchase=failed`, 302)
-  }
+  // Redirect to memberships page with versionId highlighted (FR-1713)
+  return NextResponse.redirect(`${origin}${basePath}/memberships?versionId=${versionId}`, 302)
 }

@@ -13,8 +13,18 @@ import { toAmountMinor, isBeforeCancellationCutoff } from '@/lib/payments/amount
 import { assertProviderAmountMatch } from '@/lib/payments/invariants'
 import { stripeGateway, type PaymentGateway } from '@/lib/payments/stripeGateway'
 import { verifyTokenHash, hashToken } from '@/lib/booking/tokens'
+import { lockClient, lockPackageEntitlement, lockRefund, lockReservation, lockResource } from '@/lib/kernel/locks'
 import { notifySlotFreed } from '@/lib/waitlist/waitlistService'
-import { resolveClientIdByEmail, restoreBookingCredits, settleBookingItems } from '@/lib/memberships/bookingIntegration'
+import {
+  CreditShortfallError,
+  reconsumeBookingCredits,
+  resolveClientIdByEmail,
+  restoreBookingCredits,
+  settleBookingItems,
+} from '@/lib/memberships/bookingIntegration'
+import { revokePackageEntitlement } from '@/lib/memberships/packageFulfillment'
+import { applyRefundOrderEffects } from '@/lib/booking/refundEffects'
+import { admitInitialRefundForCancel } from '@/lib/booking/refundService'
 import { resolveAvailability } from '@/lib/availability/resolver'
 import { isLocalLlmConfigured } from '@/lib/ai/localLlmClient'
 import {
@@ -311,13 +321,15 @@ export async function createBooking(
   // homogeneous modes preserved). DEPOSIT baskets keep the 003 canon untouched
   // in Wave 1 (deposit-per-position × credits is a W2 concern); NONE baskets
   // are free — covering them would burn credits for nothing.
-  let amountMinor = composite
+  // T034: chargeTotalMinor is the FULL amount before credits, saved in orders.amount
+  const chargeTotalMinor = composite
     ? composite.chargeableAmountMinor
     : paymentMode === 'FULL_PREPAYMENT'
       ? toAmountMinor(product.priceInUSD as number)
       : paymentMode === 'DEPOSIT'
         ? toAmountMinor(depositAmount)
         : 0
+  let amountMinor = chargeTotalMinor
   const track: BookingTrack = (paymentMode === 'FULL_PREPAYMENT' || paymentMode === 'DEPOSIT') ? 'PREPAID' : 'FREE'
 
   let resourceId: string | number | undefined = input.resourceId
@@ -346,6 +358,13 @@ export async function createBooking(
   const rescheduleTokenHash = hashToken(rescheduleToken)
 
   const db: any = payload.db
+  // T034: Track final values for CREDIT_COVERED transition
+  let finalAmountMinor = amountMinor
+  let finalDbStatus = 'HELD'
+  let finalHoldExpiresAt: Date | null = null
+  let finalPaymentMode = paymentMode
+  let creditCovered = false
+
   try {
     const result: BookingResult = await db.drizzle.transaction(async (trx: any) => {
       // L1: serialize concurrent bookings for the SAME resource only.
@@ -379,7 +398,7 @@ export async function createBooking(
 
       const order = await trx.execute(sql`
         INSERT INTO orders (customer_email, status, amount, currency, access_token, created_at, updated_at)
-        VALUES (${input.customerEmail ?? null}, 'processing', ${amountMinor}, 'USD', ${accessToken}, now(), now())
+        VALUES (${input.customerEmail ?? null}, 'processing', ${chargeTotalMinor}, 'USD', ${accessToken}, now(), now())
         RETURNING id`)
 
       const orderId = (order.rows[0] as { id: number }).id
@@ -417,6 +436,12 @@ export async function createBooking(
       // positions at HELD time, snapshot the decision, shrink the chargeable
       // amount. Credits roll back with the booking transaction if the slot is
       // lost; DEPOSIT/NONE baskets keep the 003 canon untouched in Wave 1.
+      finalAmountMinor = amountMinor
+      finalDbStatus = dbStatus
+      finalHoldExpiresAt = holdExpiresAt
+      finalPaymentMode = paymentMode
+      creditCovered = false
+
       if (paymentMode === 'FULL_PREPAYMENT') {
         const settleItems: Array<{ productId: string; priceMinor: number }> = itemsSnapshot
           ? itemsSnapshot.map((it) => ({ productId: String(it.productId), priceMinor: toAmountMinor(it.priceInUSD) }))
@@ -429,9 +454,37 @@ export async function createBooking(
             trx,
           )
           if (settle.applied) {
-            amountMinor = Math.max(0, amountMinor - settle.coveredMinor)
+            finalAmountMinor = Math.max(0, amountMinor - settle.coveredMinor)
             await trx.execute(sql`
-              UPDATE orders SET amount = ${amountMinor}, updated_at = now() WHERE id = ${orderId}`)
+              UPDATE orders SET amount = ${finalAmountMinor}, updated_at = now() WHERE id = ${orderId}`)
+            // T034: CREDIT_COVERED transition when fully covered by credits
+            if (finalAmountMinor === 0) {
+              creditCovered = true
+              finalPaymentMode = 'NONE'
+              // CREDIT_COVERED FSM transition (FR-1711)
+              const fsmCovered = transitionBookingFsm(
+                fsm.state,
+                'CREDIT_COVERED',
+                { now, requiresApproval: fulfillment === 'OUT_CALL' }
+              )
+              if (fsmCovered.ok) {
+                finalDbStatus = SPEC_TO_DB_RESERVATION_STATUS[fsmCovered.state as BookingFsmState]
+                finalHoldExpiresAt = null
+                await trx.execute(sql`
+                  UPDATE slot_reservations
+                  SET status = ${finalDbStatus}, hold_expires_at = NULL, hold_frozen_at = NULL,
+                      schedule_version = schedule_version + 1, updated_at = now()
+                  WHERE id = ${row.id}`)
+                // Update order status based on fulfillment type
+                const orderStatus = fulfillment === 'IN_CALL' ? 'completed' : 'processing'
+                await trx.execute(sql`
+                  UPDATE orders SET status = ${orderStatus}, updated_at = now() WHERE id = ${orderId}`)
+                await trx.execute(sql`
+                  INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
+                  VALUES ('booking.credit_covered', 'SYSTEM', 'BOOKING', ${String(row.id)},
+                          ${JSON.stringify({ fulfillment, originalAmountMinor: chargeTotalMinor, coveredMinor: settle.coveredMinor })}::jsonb, now(), now())`)
+              }
+            }
           }
         }
       }
@@ -442,9 +495,9 @@ export async function createBooking(
         accessToken,
         cancelToken,
         rescheduleToken,
-        status: dbStatus,
+        status: finalDbStatus,
         scheduleVersion: Number(row.schedule_version),
-        paymentMode,
+        paymentMode: finalPaymentMode,
         items: itemsSnapshot,
         totalDurationMin: durationMin,
         ...(composite
@@ -485,11 +538,12 @@ export async function createBooking(
     // slot is released IMMEDIATELY (review F-PI: never marinate 15 min), and the
     // caller gets a 502 PAYMENT_INIT_FAILED. 016: full credit coverage leaves
     // nothing to charge (NONE-equivalent, AG-F2 canon) — skip the intent.
-    if (amountMinor > 0 && (paymentMode === 'FULL_PREPAYMENT' || paymentMode === 'DEPOSIT')) {
+    // T034: skip PaymentIntent when creditCovered (finalAmountMinor === 0)
+    if (finalAmountMinor > 0 && (finalPaymentMode === 'FULL_PREPAYMENT' || finalPaymentMode === 'DEPOSIT')) {
       const gateway = input.gateway ?? stripeGateway
       try {
         const intent = await gateway.createPaymentIntent({
-          amountMinor,
+          amountMinor: finalAmountMinor,
           currency: 'USD',
           bookingId: result.reservationId,
         })
@@ -601,7 +655,7 @@ export async function cancelBooking(
   reservationId: string,
   cancelToken: string,
   now = new Date(),
-  gateway?: PaymentGateway,
+  _gateway?: PaymentGateway,
 ): Promise<CancelBookingResult> {
   const db: any = payload.db
   const rowRes = await db.execute({
@@ -671,12 +725,7 @@ export async function cancelBooking(
   })
 
   let refund: CancelBookingResult['refund']
-  if (paid) {
-    // Both branches start in refund_requested (enum-safe): pre-cutoff the Stripe
-    // refund settles it to 'refunded' right after the commit; failure lands in
-    // the verifiable 'refund_failed' tail; post-cutoff stays for staff SLA.
-    refund = beforeCutoff ? 'auto-refunded' : 'refund_requested'
-  }
+  if (paid) refund = 'refund_requested'
 
   await db.drizzle.transaction(async (trx: any) => {
     await trx.execute(
@@ -691,10 +740,34 @@ export async function cancelBooking(
       // Concurrent winner (approve/another cancel) — token is consumed either way.
       throw new BookingError('TOKEN_ALREADY_CONSUMED', 409, 'Cancel token has already been used')
     }
-    await trx.execute(
-      sql`UPDATE orders SET status = ${paid ? 'refund_requested' : 'cancelled'}, updated_at = now()
-          WHERE id = ${row.order_id}`,
-    )
+    if (paid && beforeCutoff) {
+      const admission = await admitInitialRefundForCancel(
+        payload,
+        { orderId: Number(row.order_id), origin: 'web-cancel', expectedStatus: 'completed' },
+        trx,
+      )
+      if (admission.status !== 'refund_requested') {
+        throw new BookingError('CONFLICT', 409, 'Order changed concurrently, retry')
+      }
+    } else if (paid) {
+      const orderCas = await trx.execute(sql`
+        UPDATE orders SET status = 'refund_requested', updated_at = now()
+        WHERE id = ${row.order_id} AND status = 'completed' AND refund_attempt_id IS NULL
+        RETURNING id`)
+      if ((orderCas.rows?.length ?? 0) === 0) throw new BookingError('CONFLICT', 409, 'Order changed concurrently, retry')
+      await trx.execute(sql`
+        INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
+        VALUES ('order.refund_requested.entered', 'SYSTEM', 'ORDER', ${String(row.order_id)},
+                ${JSON.stringify({ via: 'cancel-endpoint', beforeCutoff })}::jsonb, now(), now())`)
+    } else {
+      const orderCas = await trx.execute(sql`
+        UPDATE orders SET status = 'cancelled', updated_at = now()
+        WHERE id = ${row.order_id} AND status = 'processing'
+        RETURNING id`)
+      if ((orderCas.rows?.length ?? 0) === 0) {
+        throw new BookingError('CONFLICT', 409, 'Order changed concurrently, retry')
+      }
+    }
     await trx.execute(sql`
       INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
       VALUES ('booking.cancel', 'CUSTOMER', 'BOOKING', ${String(row.id)},
@@ -702,11 +775,7 @@ export async function cancelBooking(
     // 016 (FR-1607, fix AG-F5): pre-cutoff cancel returns the reserved credits
     // (expiresAt floor now+7d); post-cutoff keeps them consumed (cutoff canon).
     if (beforeCutoff) {
-      try {
-        await restoreBookingCredits(payload, Number(row.id))
-      } catch (restErr: unknown) {
-        payload.logger.error({ err: restErr, message: '016 credit restore failed (client cancel)' })
-      }
+      await restoreBookingCredits(payload, Number(row.id), { trx })
     }
   })
 
@@ -720,41 +789,6 @@ export async function cancelBooking(
     })
   } catch (wlErr: unknown) {
     payload.logger.error({ err: wlErr, message: 'waitlist notifySlotFreed failed (cancel continues)' })
-  }
-
-  // Stripe refund strictly AFTER the release commit (research D5): a network
-  // call never holds the advisory-locked transaction open.
-  if (refund === 'auto-refunded') {
-    const gw = gateway ?? stripeGateway
-    try {
-      await gw.createRefund({
-        paymentIntentId: row.stripe_payment_intent_id as string,
-        idempotencyKey: `cancel-${row.order_id}`,
-      })
-      await db.execute({
-        drizzle: db.drizzle,
-        sql: sql`UPDATE orders SET status = 'refunded', updated_at = now() WHERE id = ${row.order_id}`,
-      })
-      await db.execute({
-        drizzle: db.drizzle,
-        sql: sql`INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
-                 VALUES ('payment.refund.auto', 'SYSTEM', 'ORDER', ${String(row.order_id)}, '{}'::jsonb, now(), now())`,
-      })
-    } catch {
-      // Refund failed — money is NOT lost: the order goes to a verifiable
-      // staff-visible tail state (spec 003 FR-304 / research D5).
-      refund = 'refund_failed'
-      await db.execute({
-        drizzle: db.drizzle,
-        sql: sql`UPDATE orders SET status = 'refund_failed', updated_at = now() WHERE id = ${row.order_id}`,
-      })
-      await db.execute({
-        drizzle: db.drizzle,
-        sql: sql`INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
-                 VALUES ('payment.alert', 'SYSTEM', 'ORDER', ${String(row.order_id)},
-                         ${JSON.stringify({ reason: 'REFUND_FAILED' })}::jsonb, now(), now())`,
-      })
-    }
   }
 
   return { status: 'cancelled', scheduleVersion: Number(row.schedule_version) + 1, refund }
@@ -779,16 +813,21 @@ export async function approveBooking(
   try {
     const result: ApprovalResult = await db.drizzle.transaction(async (trx: any) => {
       const rowRes = await trx.execute(sql`
-        SELECT id, status, schedule_version, order_id, resource_id, item_id, start_time, end_time
-        FROM slot_reservations WHERE id = ${input.reservationId} FOR UPDATE`)
+        SELECT sr.id, sr.status, sr.schedule_version, sr.order_id, sr.resource_id, sr.item_id, sr.start_time, sr.end_time,
+               o.status AS order_status, o.amount
+        FROM slot_reservations sr
+        JOIN orders o ON o.id = sr.order_id
+        WHERE sr.id = ${input.reservationId} FOR UPDATE`)
       const row = rowRes.rows?.[0] as
-        | { id: string; status: string; schedule_version: number; order_id: number; resource_id: string; item_id: string | null; start_time: string; end_time: string }
+        | { id: string; status: string; schedule_version: number; order_id: number; resource_id: string; item_id: string | null; start_time: string; end_time: string; order_status: string; amount: number | string }
         | undefined
       if (!row) throw new BookingError('BOOKING_NOT_FOUND', 404, 'Booking not found')
       if (row.status !== 'PENDING_APPROVAL') {
         return { status: 'ALREADY_PROCESSED', scheduleVersion: Number(row.schedule_version) }
       }
 
+      const amountNum = Number(row.amount)
+      const isZeroAmount = amountNum === 0
       const event = input.action === 'approve' ? 'STAFF_APPROVE' : 'STAFF_REJECT'
       const fsm = transitionBookingFsm('PENDING_APPROVAL', event, { now: new Date() })
       if (!fsm.ok) throw new BookingError('FSM_REJECTED', 422, fsm.reason)
@@ -806,7 +845,25 @@ export async function approveBooking(
       await trx.execute(sql`
         INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
         VALUES (${`approval.${input.action}`}, ${input.actorId}, 'BOOKING', ${String(row.id)},
-                ${JSON.stringify({ scheduleVersion: row.schedule_version })}::jsonb, now(), now())`)
+                ${JSON.stringify({ scheduleVersion: row.schedule_version, zeroAmount: isZeroAmount })}::jsonb, now(), now())`)
+
+      if (input.action === 'approve') {
+        // T035: zero-amount credit-covered order → approve to completed
+        if (isZeroAmount) {
+          const orderStatus = 'completed'
+          await trx.execute(sql`
+            UPDATE orders SET status = ${orderStatus}, updated_at = now()
+            WHERE id = ${row.order_id} AND status = 'processing'
+            RETURNING id`)
+        }
+      } else if (input.action === 'reject') {
+        const orderCas = await trx.execute(sql`
+          UPDATE orders SET status = 'cancelled', updated_at = now()
+          WHERE id = ${row.order_id} AND status = 'processing'
+          RETURNING id`)
+        if (orderCas.rows.length === 0) throw new BookingError('CONFLICT', 409, 'Order changed concurrently')
+        await restoreBookingCredits(payload, Number(row.id), { trx })
+      }
 
       return {
         status: input.action === 'approve' ? 'approved' : 'rejected',
@@ -817,14 +874,6 @@ export async function approveBooking(
       }
     })
     // Waitlist: a rejected slot re-enters the queue (best-effort, spec 006 FR-602).
-    if (result.releasedSlot && input.action === 'reject') {
-      // 016 (FR-1607, fix AG-F5): a master-side rejection returns the credits.
-      try {
-        await restoreBookingCredits(payload, Number(input.reservationId))
-      } catch (restErr: unknown) {
-        payload.logger.error({ err: restErr, message: '016 credit restore failed (STAFF_REJECT)' })
-      }
-    }
     if (result.releasedSlot) {
       try {
         await notifySlotFreed(payload, {
@@ -867,19 +916,16 @@ async function releaseAfterPaymentInitFailure(
       SET status = 'RELEASED', schedule_version = schedule_version + 1, updated_at = now()
       WHERE id = ${reservationId} AND status = 'HELD'
       RETURNING resource_id, item_id, start_time, end_time`)
-    await trx.execute(
-      sql`UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = ${orderId}`,
-    )
+    if ((released?.rows?.length ?? 0) === 0) return
+    const orderCas = await trx.execute(sql`
+      UPDATE orders SET status = 'cancelled', updated_at = now()
+      WHERE id = ${orderId} AND status = 'processing'
+      RETURNING id`)
+    if (orderCas.rows.length === 0) throw new Error('PAYMENT_INIT_RELEASE_ORDER_CAS_RETRY')
     await trx.execute(sql`
       INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
       VALUES ('booking.release.payment-init-failed', 'SYSTEM', 'BOOKING', ${String(reservationId)}, '{}'::jsonb, now(), now())`)
-    // 016 (FR-1607, fix AG-F5): reserved credits ride back — a failed payment
-    // must never burn visits. Best-effort: a restore failure logs, never throws.
-    try {
-      await restoreBookingCredits(payload, reservationId)
-    } catch (restErr: unknown) {
-      payload.logger.error({ err: restErr, message: '016 credit restore failed (payment-init-fail release)' })
-    }
+    await restoreBookingCredits(payload, reservationId, { trx })
   })
   const rel = (released as any)?.rows?.[0] as { resource_id: string; item_id: string; start_time: string; end_time: string } | undefined
   if (rel) {
@@ -898,18 +944,64 @@ async function releaseAfterPaymentInitFailure(
 
 export interface GatewayEventInput {
   provider: string
+  eventId: string
   providerRef: string
   eventType: 'payment_intent.succeeded' | 'payment_intent.payment_failed' | 'charge.refunded'
   amountMinor?: number
   /** charge.refunded: Stripe's CUMULATIVE `amount_refunded` (008 T810, SEC-A-15). */
   amountRefundedMinor?: number
+  chargeAmountMinor?: number
+  providerStatus?: string
   currency?: string
+  admittedAt: Date
   now?: Date
 }
 
 export type GatewayEventResult = {
   deduped: boolean
-  outcome: 'confirmed' | 'late-reconfirmed' | 'released' | 'paid-requires-resolution' | 'amount-mismatch' | 'refunded-settled' | 'ignored'
+  outcome:
+    | 'confirmed'
+    | 'late-reconfirmed'
+    | 'released'
+    | 'paid-requires-resolution'
+    | 'amount-mismatch'
+    | 'partial-refund'
+    | 'refunded-settled'
+    | 'refund-released-booking'
+    | 'refund-past-service'
+    | 'ignored'
+}
+
+function validRefundAmounts(input: GatewayEventInput): boolean {
+  return (
+    Number.isSafeInteger(input.chargeAmountMinor) &&
+    Number.isSafeInteger(input.amountRefundedMinor) &&
+    Number(input.chargeAmountMinor) > 0 &&
+    Number(input.amountRefundedMinor) >= 0 &&
+    Number(input.amountRefundedMinor) <= Number(input.chargeAmountMinor)
+  )
+}
+
+async function rejectInvalidRefundAmount(payload: Payload, input: GatewayEventInput): Promise<never> {
+  const reason = 'REFUND_AMOUNT_MISMATCH'
+  payload.logger.error({ message: reason, eventId: input.eventId, providerRef: input.providerRef })
+  await payload.create({
+    collection: 'audit-events',
+    data: {
+      action: 'payment.alert',
+      actorId: 'SYSTEM',
+      aggregateType: 'STRIPE',
+      aggregateId: input.eventId,
+      metadataJson: {
+        reason,
+        providerRef: input.providerRef,
+        chargeAmountMinor: input.chargeAmountMinor ?? null,
+        amountRefundedMinor: input.amountRefundedMinor ?? null,
+      },
+    },
+    overrideAccess: true,
+  })
+  throw new Error(reason)
 }
 
 /**
@@ -922,13 +1014,16 @@ export async function applyGatewayEvent(
   payload: Payload,
   input: GatewayEventInput,
 ): Promise<GatewayEventResult> {
+  if (input.eventType === 'charge.refunded' && !validRefundAmounts(input)) {
+    return rejectInvalidRefundAmount(payload, input)
+  }
   const now = input.now ?? new Date()
   const db: any = payload.db
   let releasedSlot: { resourceId: string; productId: string | null; slotStart: Date; slotEnd: Date } | undefined
   const outcome = await db.drizzle.transaction(async (trx: any) => {
     const claim = await trx.execute(sql`
       INSERT INTO inbox_events (provider, provider_ref, created_at, updated_at)
-      VALUES (${input.provider}, ${input.providerRef}, now(), now())
+      VALUES (${input.provider}, ${input.eventId}, now(), now())
       ON CONFLICT DO NOTHING
       RETURNING id`)
     if (claim.rows.length === 0) {
@@ -938,7 +1033,8 @@ export async function applyGatewayEvent(
     const rows = await trx.execute(sql`
       SELECT o.id AS order_id, o.amount, o.currency, o.status AS order_status,
              sr.id AS reservation_id, sr.status AS res_status, sr.schedule_version,
-             sr.resource_id, sr.item_id, sr.start_time, sr.end_time
+             sr.resource_id, sr.item_id, sr.start_time, sr.end_time, sr.settlement_json,
+             sr.buffer_before_min, sr.buffer_after_min
       FROM orders o
       JOIN slot_reservations sr ON sr.order_id = o.id
       WHERE o.stripe_payment_intent_ref = ${input.providerRef}
@@ -956,6 +1052,9 @@ export async function applyGatewayEvent(
           item_id: string | null
           start_time: string
           end_time: string
+          settlement_json: { clientId?: number } | null
+          buffer_before_min: number
+          buffer_after_min: number
         }
       | undefined
 
@@ -963,40 +1062,123 @@ export async function applyGatewayEvent(
       await trx.execute(sql`
         INSERT INTO payment_events (provider, provider_ref, event_type, amount_minor, currency, status, payload_json, created_at, updated_at)
         VALUES (${input.provider}, ${input.providerRef}, ${input.eventType}, ${input.amountMinor ?? null},
-                ${input.currency ?? null}, ${status}, ${JSON.stringify(extra)}::jsonb, now(), now())`)
+                ${input.currency ?? null}, ${status}, ${JSON.stringify({ admittedAt: input.admittedAt.toISOString(), ...extra })}::jsonb, now(), now())`)
+    }
+    const insertRefundMarker = async () => {
+      const inserted = await trx.execute(sql`
+        INSERT INTO package_refund_markers (provider, provider_ref, event_type, status, created_at, updated_at)
+        VALUES ('STRIPE', ${input.providerRef}, 'purchase.fully_refunded', 'REVOKED', now(), now())
+        ON CONFLICT (provider, provider_ref) DO NOTHING
+        RETURNING id`)
+      return (inserted.rows?.length ?? 0) > 0
     }
 
     if (!row) {
+      if (input.eventType === 'charge.refunded') {
+        if (input.providerStatus !== 'succeeded' || !input.currency) {
+          await ledger(`REFUND_NOT_FINAL:${input.providerStatus ?? 'missing'}`)
+          await audit(trx, 'payment.alert', 'STRIPE', input.providerRef, {
+            reason: 'REFUND_NOT_FINAL',
+            providerStatus: input.providerStatus ?? null,
+          })
+          return { deduped: false, outcome: 'ignored' as const }
+        }
+        if (Number(input.amountRefundedMinor) < Number(input.chargeAmountMinor)) {
+          await ledger(`PARTIAL_REFUND:${input.amountRefundedMinor}/${input.chargeAmountMinor}`)
+          await audit(trx, 'payment.alert', 'STRIPE', input.providerRef, {
+            reason: 'PARTIAL_REFUND',
+            refundedMinor: input.amountRefundedMinor,
+            chargeAmountMinor: input.chargeAmountMinor,
+          })
+          return { deduped: false, outcome: 'partial-refund' as const }
+        }
+        await lockPackageEntitlement(trx, input.providerRef)
+        const inserted = await insertRefundMarker()
+        if (inserted) await revokePackageEntitlement(trx, input.providerRef)
+        await ledger(inserted ? 'PROCESSED' : 'REFUND_MARKER_EXISTS')
+        await audit(trx, 'payment.refund.settled', 'PACKAGE', input.providerRef, {
+          markerInserted: inserted,
+        })
+        return { deduped: false, outcome: 'refunded-settled' as const }
+      }
       await ledger('UNMATCHED')
       return { deduped: false, outcome: 'ignored' as const }
     }
 
+    if (
+      input.eventType === 'payment_intent.succeeded' &&
+      row.order_status !== 'processing' &&
+      row.order_status !== 'cancelled'
+    ) {
+      await ledger(`IGNORED_ORDER_STATE:${row.order_status}`)
+      await audit(trx, 'payment.alert', 'ORDER', String(row.order_id), {
+        reason: 'IGNORED_ORDER_STATE',
+        orderStatus: row.order_status,
+        eventId: input.eventId,
+      })
+      return { deduped: false, outcome: 'ignored' as const }
+    }
+
     if (input.eventType === 'charge.refunded') {
-      // 008 T810 (SEC-A-15): a partial refund must NOT mark the order fully
-      // refunded — compare the CUMULATIVE refunded amount (Stripe's
-      // amount_refunded) against the order total; partial → verifiable alert
-      // without a new FSM status (Via Negativa).
-      const orderAmount = Number(row.amount)
-      const refundedMinor = input.amountRefundedMinor
-      if (
-        Number.isFinite(orderAmount) &&
-        typeof refundedMinor === 'number' &&
-        refundedMinor < orderAmount
-      ) {
-        await ledger(`PARTIAL_REFUND:${refundedMinor}/${orderAmount}`)
+      if (input.providerStatus !== 'succeeded') {
+        await ledger(`REFUND_NOT_FINAL:${input.providerStatus ?? 'missing'}`)
         await audit(trx, 'payment.alert', 'ORDER', String(row.order_id), {
-          reason: 'PARTIAL_REFUND',
-          refundedMinor,
-          orderAmount,
+          reason: 'REFUND_NOT_FINAL',
+          providerStatus: input.providerStatus ?? null,
         })
         return { deduped: false, outcome: 'ignored' as const }
       }
-      await trx.execute(
-        sql`UPDATE orders SET status = 'refunded', updated_at = now() WHERE id = ${row.order_id}`,
-      )
-      await ledger('PROCESSED')
-      await audit(trx, 'payment.refund.settled', 'ORDER', String(row.order_id), {})
-      return { deduped: false, outcome: 'refunded-settled' as const }
+      const orderAmount = Number(row.amount)
+      const chargeAmountMinor = Number(input.chargeAmountMinor)
+      const refundedMinor = Number(input.amountRefundedMinor)
+      if (
+        !input.currency ||
+        row.currency.toLowerCase() !== input.currency.toLowerCase() ||
+        orderAmount !== chargeAmountMinor
+      ) {
+        await ledger('AMOUNT_MISMATCH:CURRENCY_OR_CHARGE')
+        await audit(trx, 'payment.alert', 'ORDER', String(row.order_id), {
+          reason: 'REFUND_AMOUNT_OR_CURRENCY_MISMATCH',
+          orderAmount,
+          chargeAmountMinor,
+          orderCurrency: row.currency,
+          providerCurrency: input.currency ?? null,
+        })
+        return { deduped: false, outcome: 'amount-mismatch' as const }
+      }
+      if (refundedMinor < chargeAmountMinor) {
+        await ledger(`PARTIAL_REFUND:${refundedMinor}/${chargeAmountMinor}`)
+        await audit(trx, 'payment.alert', 'ORDER', String(row.order_id), {
+          reason: 'PARTIAL_REFUND',
+          refundedMinor,
+          chargeAmountMinor,
+        })
+        return { deduped: false, outcome: 'partial-refund' as const }
+      }
+
+      await lockPackageEntitlement(trx, input.providerRef)
+      if (row.settlement_json?.clientId) await lockClient(trx, Number(row.settlement_json.clientId))
+      await lockReservation(trx, Number(row.reservation_id))
+      await lockRefund(trx, Number(row.order_id))
+
+      const inserted = await insertRefundMarker()
+      if (!inserted) {
+        await ledger('REFUND_MARKER_EXISTS')
+        await audit(trx, 'payment.alert', 'ORDER', String(row.order_id), {
+          reason: 'REFUND_MARKER_EXISTS',
+        })
+        return { deduped: false, outcome: 'refunded-settled' as const }
+      }
+
+      const effects = await applyRefundOrderEffects(payload, trx, {
+        orderId: Number(row.order_id),
+        reservationId: Number(row.reservation_id),
+        now,
+        providerRef: input.providerRef,
+      })
+      await ledger(effects.outcome === 'refund-past-service' ? 'PAST_SERVICE_REFUND' : 'PROCESSED')
+      if (effects.releasedSlot) releasedSlot = effects.releasedSlot
+      return { deduped: false, outcome: effects.outcome }
     }
 
     if (input.eventType === 'payment_intent.succeeded') {
@@ -1058,39 +1240,93 @@ export async function applyGatewayEvent(
         | { status: string; schedule_version: number }
         | undefined
       if (fresh && fresh.status === 'RELEASED') {
+        if (row.settlement_json?.clientId) await lockClient(trx, Number(row.settlement_json.clientId))
+        await lockResource(trx, String(row.resource_id))
+
+        const resolvePaidRequiresResolution = async (reason: string, details: Record<string, unknown> = {}) => {
+          const updated = await trx.execute(sql`
+            UPDATE orders SET status = 'paid_requires_resolution', updated_at = now()
+            WHERE id = ${row.order_id} AND status IN ('processing', 'cancelled')
+            RETURNING id`)
+          if ((updated.rows?.length ?? 0) === 0) throw new Error('GATEWAY_CAS_RETRY')
+          await ledger('PROCESSED', { resolution: reason, ...details })
+          await audit(trx, 'payment.late-resolution', 'ORDER', String(row.order_id), {
+            providerRef: input.providerRef,
+            reason,
+            ...details,
+          })
+          await audit(trx, 'order.paid_requires_resolution.entered', 'ORDER', String(row.order_id), {
+            reason,
+            admittedAt: input.admittedAt.toISOString(),
+            ...details,
+          })
+          return { deduped: false, outcome: 'paid-requires-resolution' as const }
+        }
+
+        const startMs = new Date(row.start_time).getTime()
+        const admittedMs = input.admittedAt.getTime()
+        if (!Number.isFinite(startMs) || admittedMs >= startMs) {
+          return resolvePaidRequiresResolution('ADMITTED_AT_NOT_BEFORE_START', {
+            admittedAt: input.admittedAt.toISOString(),
+            startTime: row.start_time,
+          })
+        }
+
         const clash = await trx.execute(sql`
           SELECT 1 FROM slot_reservations
           WHERE resource_id = ${row.resource_id}
             AND id <> ${row.reservation_id}
             AND status IN ('HELD', 'BOOKED', 'PENDING_APPROVAL')
-            AND tstzrange(start_time, end_time) && tstzrange(${row.start_time}, ${row.end_time})
+            AND tstzrange(
+              start_time - make_interval(mins => buffer_before_min::integer),
+              end_time + make_interval(mins => buffer_after_min::integer)
+            ) && tstzrange(
+              ${row.start_time}::timestamptz - make_interval(mins => ${row.buffer_before_min}::integer),
+              ${row.end_time}::timestamptz + make_interval(mins => ${row.buffer_after_min}::integer)
+            )
           LIMIT 1`)
-        if (clash.rows.length === 0) {
+        if ((clash.rows?.length ?? 0) > 0) {
+          return resolvePaidRequiresResolution('SLOT_TAKEN', { resourceId: row.resource_id })
+        }
+
+        await trx.execute(sql`SAVEPOINT late_payment_reconsume`)
+        try {
+          const reconsume = await reconsumeBookingCredits(payload, Number(row.reservation_id), trx)
           const reconfirm = await trx.execute(sql`
             UPDATE slot_reservations
             SET status = 'BOOKED', hold_expires_at = null, hold_frozen_at = null,
                 schedule_version = schedule_version + 1, updated_at = now()
-            WHERE id = ${row.reservation_id} AND schedule_version = ${fresh.schedule_version}
+            WHERE id = ${row.reservation_id} AND status = 'RELEASED'
+              AND schedule_version = ${fresh.schedule_version}
             RETURNING schedule_version`)
-          if ((reconfirm.rows ?? []).length === 0) {
-            // Another concurrent winner between our clash check and the CAS —
-            // do NOT consume the dedupe: throw rolls the transaction (incl. the
-            // InboxEvent claim) back so Stripe's retry reprocesses cleanly.
-            throw new Error('GATEWAY_CAS_RETRY')
-          }
-          await trx.execute(
-            sql`UPDATE orders SET status = 'completed', updated_at = now() WHERE id = ${row.order_id}`,
-          )
-          await ledger('PROCESSED')
-          await audit(trx, 'payment.late-reconfirm', 'BOOKING', String(row.reservation_id), { providerRef: input.providerRef })
+          if ((reconfirm.rows?.length ?? 0) === 0) throw new Error('GATEWAY_CAS_RETRY')
+          const completed = await trx.execute(sql`
+            UPDATE orders SET status = 'completed', updated_at = now()
+            WHERE id = ${row.order_id} AND status IN ('processing', 'cancelled')
+            RETURNING id`)
+          if ((completed.rows?.length ?? 0) === 0) throw new Error('GATEWAY_CAS_RETRY')
+          await ledger('PROCESSED', {
+            restoreGeneration: reconsume.generation,
+            reconsumed: reconsume.reconsumed,
+          })
+          await audit(trx, 'payment.late-reconfirm', 'BOOKING', String(row.reservation_id), {
+            providerRef: input.providerRef,
+            restoreGeneration: reconsume.generation,
+            reconsumed: reconsume.reconsumed,
+          })
+          await trx.execute(sql`RELEASE SAVEPOINT late_payment_reconsume`)
           return { deduped: false, outcome: 'late-reconfirmed' as const }
+        } catch (err) {
+          const code = pgErrorCode(err)
+          if (code === '40P01') throw err
+          if (code !== '23P01' && !(err instanceof CreditShortfallError)) throw err
+          await trx.execute(sql`ROLLBACK TO SAVEPOINT late_payment_reconsume`)
+          await trx.execute(sql`RELEASE SAVEPOINT late_payment_reconsume`)
+          return resolvePaidRequiresResolution(
+            code === '23P01' ? 'SLOT_TAKEN' : 'CREDIT_SHORTFALL',
+            code === '23P01' ? { pgCode: code } : { reconsumed: 0 },
+          )
         }
-        await trx.execute(
-          sql`UPDATE orders SET status = 'paid_requires_resolution', updated_at = now() WHERE id = ${row.order_id}`,
-        )
-        await ledger('PROCESSED')
-        await audit(trx, 'payment.late-resolution', 'ORDER', String(row.order_id), { providerRef: input.providerRef })
-        return { deduped: false, outcome: 'paid-requires-resolution' as const }
       }
       if (fresh && (fresh.status === 'HELD' || fresh.status === 'PAYMENT_PENDING')) {
         // Still active but our FSM/CAS raced — do not consume the dedupe; the
@@ -1112,16 +1348,14 @@ export async function applyGatewayEvent(
         WHERE id = ${row.reservation_id} AND schedule_version = ${row.schedule_version}
         RETURNING id`)
       if ((released.rows ?? []).length > 0) {
-        await trx.execute(sql`
-          UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = ${row.order_id}`)
+        const orderCas = await trx.execute(sql`
+          UPDATE orders SET status = 'cancelled', updated_at = now()
+          WHERE id = ${row.order_id} AND status = 'processing'
+          RETURNING id`)
+        if ((orderCas.rows?.length ?? 0) === 0) throw new Error('GATEWAY_PAYMENT_FAILED_ORDER_CAS_RETRY')
         await ledger('PROCESSED')
         await audit(trx, 'payment.failed-release', 'BOOKING', String(row.reservation_id), { providerRef: input.providerRef })
-        // 016 (FR-1607, fix AG-F5): the failed payment returns the reserved credits.
-        try {
-          await restoreBookingCredits(payload, Number(row.reservation_id))
-        } catch (restErr: unknown) {
-          payload.logger.error({ err: restErr, message: '016 credit restore failed (payment_failed release)' })
-        }
+        await restoreBookingCredits(payload, Number(row.reservation_id), { trx })
         releasedSlot = { resourceId: String(row.resource_id), productId: row.item_id, slotStart: new Date(row.start_time), slotEnd: new Date(row.end_time) }
         return { deduped: false, outcome: 'released' as const }
       }
@@ -1134,7 +1368,11 @@ export async function applyGatewayEvent(
   })
   // Waitlist: a payment-failed release frees the slot (best-effort, spec 006 FR-602).
   const slot = releasedSlot
-  if (outcome.outcome === 'released' && slot && slot.productId) {
+  if (
+    (outcome.outcome === 'released' || outcome.outcome === 'refunded-settled') &&
+    slot &&
+    slot.productId
+  ) {
     try {
       await notifySlotFreed(payload, { resourceId: slot.resourceId, productId: slot.productId, slotStart: slot.slotStart, slotEnd: slot.slotEnd })
     } catch (wlErr: unknown) {
@@ -1428,7 +1666,7 @@ export interface CancelByClientChatResult {
 export async function cancelBookingByClientChat(
   payload: Payload,
   input: CancelByClientChatInput,
-  gateway?: PaymentGateway,
+  _gateway?: PaymentGateway,
 ): Promise<CancelByClientChatResult> {
   const db: any = payload.db
 
@@ -1491,7 +1729,7 @@ export async function cancelBookingByClientChat(
     now,
   })
   let refund: CancelByClientChatResult['refund']
-  if (paid) refund = beforeCutoff ? 'auto-refunded' : 'refund_requested'
+  if (paid) refund = 'refund_requested'
 
   await db.drizzle.transaction(async (trx: any) => {
     await trx.execute(
@@ -1503,14 +1741,33 @@ export async function cancelBookingByClientChat(
       WHERE id = ${row.id} AND schedule_version = ${row.schedule_version}
       RETURNING id`)
     if (cas.rows.length === 0) throw new BookingError('CONFLICT', 409, 'Booking changed concurrently, retry')
-    await trx.execute(
-      sql`UPDATE orders SET status = ${paid ? 'refund_requested' : 'cancelled'}, updated_at = now() WHERE id = ${row.order_id}`,
-      // 016 (FR-1607, fix AG-F5): TG client cancel restores reserved credits
-      // pre-cutoff only (same cutoff canon as the web cancel endpoint).
-      ...(beforeCutoff
-        ? []
-        : []),
-    )
+    if (paid && beforeCutoff) {
+      const admission = await admitInitialRefundForCancel(
+        payload,
+        { orderId: Number(row.order_id), origin: 'client-cancel', expectedStatus: 'completed' },
+        trx,
+      )
+      if (admission.status !== 'refund_requested') {
+        throw new BookingError('CONFLICT', 409, 'Order changed concurrently, retry')
+      }
+    } else if (paid) {
+      const orderCas = await trx.execute(sql`
+        UPDATE orders SET status = 'refund_requested', updated_at = now()
+        WHERE id = ${row.order_id} AND status = 'completed' AND refund_attempt_id IS NULL
+        RETURNING id`)
+      if ((orderCas.rows?.length ?? 0) === 0) throw new BookingError('CONFLICT', 409, 'Order changed concurrently, retry')
+      await trx.execute(sql`
+        INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
+        VALUES ('order.refund_requested.entered', 'SYSTEM', 'ORDER', ${String(row.order_id)},
+                ${JSON.stringify({ via: 'telegram-client-cancel', beforeCutoff })}::jsonb, now(), now())`)
+    } else {
+      const orderCas = await trx.execute(sql`
+        UPDATE orders SET status = 'cancelled', updated_at = now()
+        WHERE id = ${row.order_id} AND status = 'processing'
+        RETURNING id`)
+      if ((orderCas.rows?.length ?? 0) === 0) throw new BookingError('CONFLICT', 409, 'Order changed concurrently, retry')
+    }
+    if (beforeCutoff) await restoreBookingCredits(payload, Number(row.id), { trx })
     await trx.execute(sql`
       INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
       VALUES ('booking.cancel-by-telegram', 'CUSTOMER', 'BOOKING', ${String(row.id)},
@@ -1527,36 +1784,6 @@ export async function cancelBookingByClientChat(
     })
   } catch (wlErr: unknown) {
     payload.logger.error({ err: wlErr, message: 'waitlist notifySlotFreed failed (tg-cancel continues)' })
-  }
-
-  // 016 (FR-1607, fix AG-F5): pre-cutoff TG cancel returns reserved credits.
-  if (beforeCutoff) {
-    try {
-      await restoreBookingCredits(payload, Number(row.id))
-    } catch (restErr: unknown) {
-      payload.logger.error({ err: restErr, message: '016 credit restore failed (TG client cancel)' })
-    }
-  }
-
-  // Refund after commit — same two-phase canon as cancelBooking (003).
-  if (refund === 'auto-refunded') {
-    const gw = gateway ?? stripeGateway
-    try {
-      await gw.createRefund({
-        paymentIntentId: row.stripe_payment_intent_id as string,
-        idempotencyKey: `client-cancel-${row.order_id}`,
-      })
-      await db.execute({
-        drizzle: db.drizzle,
-        sql: sql`UPDATE orders SET status = 'refunded', updated_at = now() WHERE id = ${row.order_id}`,
-      })
-    } catch {
-      refund = 'refund_failed'
-      await db.execute({
-        drizzle: db.drizzle,
-        sql: sql`UPDATE orders SET status = 'refund_failed', updated_at = now() WHERE id = ${row.order_id}`,
-      })
-    }
   }
 
   return { status: 'cancelled', reservationId: row.id, scheduleVersion: row.schedule_version + 1, refund }

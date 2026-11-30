@@ -2,7 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 
 import { logDelivery, sendEmail } from '@/lib/email/resendAdapter'
-import { confirmationEmail, reminderEmail } from '@/lib/email/templates'
+import { confirmationEmail, creditCoveredConfirmationEmail, reminderEmail } from '@/lib/email/templates'
 
 /**
  * Booking email jobs (spec 003 US3, research D3/D7): ALL outbound booking mail
@@ -38,8 +38,9 @@ export const bookingEmailTask = {
     const db: any = payload.db
     const row = await db.execute({
       drizzle: db.drizzle,
-      sql: sql`SELECT sr.start_time, sr.items_json, p.title AS service_title
+      sql: sql`SELECT sr.start_time, sr.items_json, sr.settlement_json, o.amount, p.title AS service_title
                FROM slot_reservations sr
+               JOIN orders o ON o.id = sr.order_id
                LEFT JOIN products p ON p.id::text = sr.item_id
                WHERE sr.id = ${data.reservationId} LIMIT 1`,
     })
@@ -47,19 +48,44 @@ export const bookingEmailTask = {
       start_time?: string
       service_title?: string | null
       items_json?: Array<{ productId: string; title: string; durationMin: number; priceInUSD: number; depositAmount: number; addOn: boolean }> | null
+      settlement_json?: { coveredByCredit?: Array<{ productId: string; creditsCount: number }>; clientId?: number } | null
+      amount?: number | string
     }
-    const message = confirmationEmail({
-      customerName: data.customerName,
-      bookingId: data.reservationId,
-      startTime: booking.start_time ?? new Date().toISOString(),
-      serviceName: booking.service_title ?? undefined,
-      // 014 FR-1405 (fix AG-F7.3): itemized letter from the SNAPSHOT; legacy
-      // rows (items_json NULL) keep the single-item body via the JOINed title.
-      // The JOIN is type-safe: products.id is serial, sr.item_id is varchar.
-      items: Array.isArray(booking.items_json) ? booking.items_json : null,
-      cancelToken: data.cancelToken,
-      rescheduleToken: data.rescheduleToken,
-    })
+    const amountMinor = Number(booking.amount ?? 0)
+    const isCreditCovered = amountMinor === 0 && booking.settlement_json?.coveredByCredit?.length
+
+    let message: ReturnType<typeof confirmationEmail>
+    if (isCreditCovered) {
+      const coveredItems = (booking.settlement_json!.coveredByCredit ?? []).map((c) => ({
+        title: booking.items_json?.find((i) => i.productId === c.productId)?.title ?? 'Service',
+        durationMin: booking.items_json?.find((i) => i.productId === c.productId)?.durationMin ?? 0,
+      }))
+      // Simple locale detection based on email domain or could be passed in input
+      const locale = data.email?.endsWith('.ru') ? 'ru' : 'en'
+      message = creditCoveredConfirmationEmail({
+        customerName: data.customerName,
+        bookingId: data.reservationId,
+        startTime: booking.start_time ?? new Date().toISOString(),
+        serviceName: booking.service_title ?? undefined,
+        cancelToken: data.cancelToken,
+        rescheduleToken: data.rescheduleToken,
+        locale,
+        coveredItems,
+      })
+    } else {
+      message = confirmationEmail({
+        customerName: data.customerName,
+        bookingId: data.reservationId,
+        startTime: booking.start_time ?? new Date().toISOString(),
+        serviceName: booking.service_title ?? undefined,
+        // 014 FR-1405 (fix AG-F7.3): itemized letter from the SNAPSHOT; legacy
+        // rows (items_json NULL) keep the single-item body via the JOINed title.
+        // The JOIN is type-safe: products.id is serial, sr.item_id is varchar.
+        items: Array.isArray(booking.items_json) ? booking.items_json : null,
+        cancelToken: data.cancelToken,
+        rescheduleToken: data.rescheduleToken,
+      })
+    }
     try {
       await sendEmail(payload, { to: data.email, subject: message.subject, html: message.html })
       await logDelivery(payload, {

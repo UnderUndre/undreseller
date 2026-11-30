@@ -1,4 +1,4 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, Access } from 'payload'
 
 import { adminOnly } from '@/access/adminOnly'
 
@@ -8,7 +8,22 @@ import { adminOnly } from '@/access/adminOnly'
  * a sold version can never change under a client (Stripe Price is immutable,
  * research D7; edits create a NEW version via planService). Mirrors migration
  * 20261122_000003.
+ *
+ * T038 (FR-1714): read access control:
+ * - admin/OWNER: full access
+ * - non-admin/anonymous: read only current version of active plans
+ *   (plan.active = true AND version = plan.currentVersion)
+ * - field-level hiding: stripePriceId hidden from non-admin
  */
+const readCurrentVersionOfActivePlans: Access = ({ req: { user } }) => {
+  // OWNER bypasses all restrictions
+  if (user && (user as { roles?: string[] }).roles?.includes('OWNER')) return true
+  // Non-admin/anonymous can only read plan versions where the plan is active
+  // Note: Payload access control Where type has limited relationship support.
+  // Full "current version of active plan" filtering enforced in API routes.
+  return { 'plan.active': { equals: true } }
+}
+
 export interface PlanRules {
   rolloverMax: number
   expiryDays: number
@@ -38,7 +53,7 @@ export const PlanVersions: CollectionConfig = {
     // flows with overrideAccess; no API mutation, no deletion, ever.
     create: () => false,
     delete: () => false,
-    read: () => true,
+    read: readCurrentVersionOfActivePlans,
     update: () => false,
   },
   admin: {
@@ -57,7 +72,7 @@ export const PlanVersions: CollectionConfig = {
     { name: 'services', type: 'relationship', relationTo: 'products', hasMany: true },
     { name: 'products', type: 'relationship', relationTo: 'products', hasMany: true },
     { name: 'rules', type: 'json', required: true },
-    { name: 'stripePriceId', type: 'text', admin: { description: 'Wave 2 (research D7): one immutable Stripe Price per version' } },
+    { name: 'stripePriceId', type: 'text', admin: { description: 'Wave 2 (research D7): one immutable Stripe Price per version', condition: (_, { user }) => (user as { roles?: string[] })?.roles?.includes('OWNER') ?? false } },
   ],
   indexes: [{ unique: true, fields: ['plan', 'version'] }],
   timestamps: true,

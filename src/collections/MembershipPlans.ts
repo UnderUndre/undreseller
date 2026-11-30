@@ -1,4 +1,4 @@
-import type { CollectionConfig } from 'payload'
+import type { CollectionConfig, Access } from 'payload'
 
 import { adminOnly } from '@/access/adminOnly'
 
@@ -10,7 +10,20 @@ import { adminOnly } from '@/access/adminOnly'
  * edits create a new immutable PlanVersion (Stripe Price is immutable, research
  * D7) — active memberships ride on their sold version. Raw-SQL table created by
  * migration 20261122_000003 (T004); this config mirrors the schema.
+ *
+ * T038 (FR-1714): read access control:
+ * - admin/OWNER: full access
+ * - non-admin/anonymous: read only `active: true` plans
+ * - field-level hiding: stripePriceId, performerId hidden from non-admin
+ * - beforeValidate veto: discount + package
  */
+const readActivePlansOnly: Access = ({ req: { user } }) => {
+  // OWNER bypasses all restrictions
+  if (user && (user as { roles?: string[] }).roles?.includes('OWNER')) return true
+  // Non-admin/anonymous can only read active plans
+  return { active: { equals: true } }
+}
+
 export const MembershipPlans: CollectionConfig = {
   slug: 'membership-plans',
   access: {
@@ -19,7 +32,7 @@ export const MembershipPlans: CollectionConfig = {
     // app surfaces never write via REST directly.
     create: adminOnly,
     delete: () => false, // plans are deactivated, never deleted (audit trail)
-    read: () => true, // storefront surfaces render active plans
+    read: readActivePlansOnly,
     update: adminOnly,
   },
   admin: {
@@ -33,10 +46,25 @@ export const MembershipPlans: CollectionConfig = {
     // RBAC scope (FR-1603): ownerRole=performer plans are scoped to that
     // performer's own services; ownerRole=owner plans may cover anything.
     { name: 'ownerRole', type: 'select', required: true, options: ['owner', 'performer'], defaultValue: 'owner' },
-    { name: 'performerId', type: 'relationship', relationTo: 'users' },
+    { name: 'performerId', type: 'relationship', relationTo: 'users', admin: { condition: (_, { user }) => (user as { roles?: string[] })?.roles?.includes('OWNER') ?? false } },
     { name: 'currentVersion', type: 'relationship', relationTo: 'plan-versions' },
     { name: 'title', type: 'text', required: true, localized: true },
     { name: 'description', type: 'textarea', localized: true },
   ],
+  hooks: {
+    beforeValidate: [
+      async ({ data, operation }) => {
+        // T038 / FR-1602: veto discount + package cell
+        if (operation === 'create' || operation === 'update') {
+          const kind = data?.kind
+          const grantSource = data?.grantSource
+          if (kind === 'discount' && grantSource === 'package') {
+            throw new Error('DISCOUNT_PACKAGE_INVALID: discount plans must be subscription-backed')
+          }
+        }
+        return data
+      },
+    ],
+  },
   timestamps: true,
 }

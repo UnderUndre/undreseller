@@ -70,6 +70,56 @@ export function reminderEmail(params: {
 }
 
 /**
+ * Credit-covered booking confirmation (T036 FR-1711): sent when a booking
+ * is fully paid with membership visits (amountMinor === 0). No payment links,
+ * just the appointment details and visit balance info.
+ */
+export function creditCoveredConfirmationEmail(params: {
+  customerName: string
+  bookingId: number
+  startTime: string
+  serviceName?: string
+  cancelToken: string
+  rescheduleToken: string
+  locale?: 'ru' | 'en'
+  coveredItems: Array<{ title: string; durationMin: number }>
+}): { subject: string; html: string } {
+  const root = baseUrl()
+  const cancelUrl = `${root}/booking/cancel?bookingId=${params.bookingId}&token=${params.cancelToken}`
+  const rescheduleUrl = `${root}/booking/reschedule?bookingId=${params.bookingId}&token=${params.rescheduleToken}`
+  const isRu = params.locale === 'ru'
+  const itemsHtml = params.coveredItems
+    .map(
+      (i) =>
+        `<li>${escapeHtml(i.title)} — ${i.durationMin} min</li>`,
+    )
+    .join('')
+
+  if (isRu) {
+    return {
+      subject: `Бронь подтверждена (оплачено визитами)${params.serviceName ? ` — ${params.serviceName}` : ''}`,
+      html: `<p>Здравствуйте, ${escapeHtml(params.customerName)}! Ваша бронь подтверждена и оплачена визитами из членства.</p>
+<p>Когда: ${escapeHtml(new Date(params.startTime).toLocaleString('ru-RU', { timeZone: 'UTC', hour12: false }))} (UTC)</p>
+<p>Услуги:</p>
+<ul>${itemsHtml}</ul>
+<p>При необходимости вы можете
+<a href="${cancelUrl}">отменить</a> или
+<a href="${rescheduleUrl}">перенести</a> бронь.</p>`,
+    }
+  }
+  return {
+    subject: `Booking confirmed (paid with visits)${params.serviceName ? ` — ${params.serviceName}` : ''}`,
+    html: `<p>Hi ${escapeHtml(params.customerName)}, your booking is confirmed and paid with membership visits.</p>
+<p>When: ${escapeHtml(new Date(params.startTime).toLocaleString())}</p>
+<p>Services:</p>
+<ul>${itemsHtml}</ul>
+<p>If needed, you can
+<a href="${cancelUrl}">cancel</a> or
+<a href="${rescheduleUrl}">reschedule</a> your booking.</p>`,
+  }
+}
+
+/**
  * OTP verification email (spec 007 T711): code + service + slot + TTL warning.
  * NOTHING else — no name, no phone, no links (NFR-704 PII; a verification
  * email has exactly one job: deliver the code).
