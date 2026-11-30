@@ -2,6 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 
 import { evaluateHoldExpiry } from '@/lib/kernel/bookingFsm'
+import { restoreBookingCredits } from '@/lib/memberships/bookingIntegration'
 import { notifySlotFreed } from '@/lib/waitlist/waitlistService'
 
 /**
@@ -58,17 +59,12 @@ export async function releaseExpiredHolds(payload: Payload): Promise<HoldSweepRe
         WHERE id = ${raw.id} AND status = ${raw.status} AND schedule_version = ${raw.schedule_version}
         RETURNING id`)
       if (cas.rows.length === 0) return
-      await trx.execute(
-        sql`UPDATE orders SET status = 'cancelled', updated_at = now() WHERE id = ${raw.order_id}`,
-      )
-      // 016 (FR-1607, fix AG-F5): an expired hold returns its reserved credits —
-      // the 15-minute window is not a purchase. Best-effort: log, never fail the sweep.
-      try {
-        const { restoreBookingCredits } = await import('@/lib/memberships/bookingIntegration')
-        await restoreBookingCredits(payload, Number(raw.id))
-      } catch (restErr: unknown) {
-        payload.logger.error({ err: restErr, message: '016 credit restore failed (hold sweep release)' })
-      }
+      const orderCas = await trx.execute(sql`
+        UPDATE orders SET status = 'cancelled', updated_at = now()
+        WHERE id = ${raw.order_id} AND status = 'processing'
+        RETURNING id`)
+      if (orderCas.rows.length === 0) throw new Error('HOLD_SWEEP_ORDER_CAS_RETRY')
+      await restoreBookingCredits(payload, Number(raw.id), { trx })
       await trx.execute(sql`
         INSERT INTO audit_events (action, actor_id, aggregate_type, aggregate_id, metadata_json, created_at, updated_at)
         VALUES ('booking.hold-expired', 'SYSTEM', 'BOOKING', ${String(raw.id)}, '{}'::jsonb, now(), now())`)
