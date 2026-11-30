@@ -1,7 +1,7 @@
 import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 
-import { consumeCredits, type LedgerLot } from './creditLedger'
+import { availableBalance, consumeCredits, type LedgerLot, type LedgerTrx } from './creditLedger'
 
 /**
  * Settlement engine (spec 016 FR-1606, single point for booking 014 AND shop
@@ -25,7 +25,12 @@ export interface SettlementItem {
 }
 
 export interface SettlementDecision {
-  coveredByCredit: Array<{ productId: string; creditsCount: number; lots?: Array<{ grantId: number; units: number; expiresAt: string | null }> }>
+  restoreGeneration: number
+  coveredByCredit: Array<{
+    productId: string
+    creditsCount: number
+    lots?: Array<{ grantId: number; membershipId?: number | null; units: number; expiresAt: string | null }>
+  }>
   discounted: Array<{ productId: string; originalMinor: number; finalMinor: number; membershipId: number }>
   chargeable: Array<{ productId: string; priceMinor: number; finalMinor: number }>
   appliedDiscount: { membershipId: number; percent?: number; fixedMinor?: number } | null
@@ -43,6 +48,7 @@ export interface ActiveMembership {
 
 export function emptyDecision(): SettlementDecision {
   return {
+    restoreGeneration: 0,
     coveredByCredit: [],
     discounted: [],
     chargeable: [],
@@ -73,14 +79,6 @@ export async function loadActiveMemberships(payload: Payload, clientId: number |
   if (raw.length === 0) return []
   // hasMany eligibility lives in Payload rel tables — resolve via Local API
   // (depth 1 populates the version docs) instead of guessing rel schemas.
-  const versions = await payload.find({
-    collection: 'plan-versions',
-    depth: 1,
-    limit: 100,
-    overrideAccess: true,
-    where: { id: { in: raw.map((r) => r.membership_id) } },
-  })
-  void versions // eligibility is re-resolved per membership below
   const membershipDocs = await payload.find({
     collection: 'memberships',
     depth: 1,
@@ -130,16 +128,20 @@ export async function resolveSettlement(
   payload: Payload,
   items: SettlementItem[],
   options: ResolveOptions,
+  trx?: LedgerTrx,
 ): Promise<SettlementDecision> {
   const decision = emptyDecision()
   const memberships = await loadActiveMemberships(payload, options.clientId)
   if (items.length === 0) return decision
+  let quotedVisits = options.reserve || !options.clientId
+    ? 0
+    : (await availableBalance(payload, options.clientId, trx)).available
 
   const chargeableAfterVisits: Array<{ item: SettlementItem; index: number }> = []
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i]!
     const visitMembership = memberships.find((m) => m.kind === 'visits' && covers(m, item.productId))
-    if (visitMembership) {
+    if (visitMembership && options.reserve) {
       const res = await consumeCredits(payload, {
         clientId: options.clientId!,
         creditsCount: 1,
@@ -147,7 +149,7 @@ export async function resolveSettlement(
         reason: 'settlement.cover',
         membershipId: visitMembership.membershipId,
         planVersionId: null,
-      })
+      }, trx)
       if (res.consumed === 1) {
         decision.coveredByCredit.push({ productId: item.productId, creditsCount: 1, lots: res.lots })
         decision.ledgerOps.push({
@@ -160,6 +162,10 @@ export async function resolveSettlement(
       }
       // Shortfall → fallback to cash (edge case §3); the replay-guard inside
       // consumeCredits keeps retries from double-charging.
+    } else if (visitMembership && quotedVisits > 0) {
+      decision.coveredByCredit.push({ productId: item.productId, creditsCount: 1, lots: [] })
+      quotedVisits -= 1
+      continue
     }
     chargeableAfterVisits.push({ item, index: i })
   }
