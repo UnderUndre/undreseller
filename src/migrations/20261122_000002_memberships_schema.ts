@@ -42,7 +42,7 @@ const TABLES = sql`
     "kind" "enum_membership_plans_kind" NOT NULL,
     "grant_source" "enum_membership_plans_grant_source" NOT NULL,
     "active" boolean DEFAULT false,
-    "owner_role" "enum_membership_plans_owner_role" DEFAULT 'owner',
+    "owner_role" "enum_membership_plans_owner_role" DEFAULT 'owner' NOT NULL,
     "performer_id_id" integer,
     "current_version_id" integer,
     "title" varchar NOT NULL,
@@ -138,6 +138,7 @@ const TABLES = sql`
 `
 
 const COLUMNS = sql`
+  ALTER TABLE "membership_plans" ALTER COLUMN "owner_role" SET NOT NULL;
   ALTER TABLE "slot_reservations" ADD COLUMN IF NOT EXISTS "settlement_json" jsonb;
   ALTER TABLE "orders" ADD COLUMN IF NOT EXISTS "refund_attempt_id" varchar(36);
   ALTER TABLE "telegram_outbox" ADD COLUMN IF NOT EXISTS "lease_token" uuid;
@@ -177,8 +178,14 @@ const PAYLOAD_INDEXES = sql`
   CREATE INDEX IF NOT EXISTS "memberships_consent_record_idx" ON "memberships" USING btree ("consent_record_id");
   CREATE INDEX IF NOT EXISTS "memberships_updated_at_idx" ON "memberships" USING btree ("updated_at");
   CREATE INDEX IF NOT EXISTS "memberships_created_at_idx" ON "memberships" USING btree ("created_at");
+  CREATE INDEX IF NOT EXISTS "credit_ledger_client_idx" ON "credit_ledger" USING btree ("client_id");
+  CREATE INDEX IF NOT EXISTS "credit_ledger_membership_idx" ON "credit_ledger" USING btree ("membership_id");
+  CREATE INDEX IF NOT EXISTS "credit_ledger_plan_version_idx" ON "credit_ledger" USING btree ("plan_version_id");
+  CREATE INDEX IF NOT EXISTS "credit_ledger_grant_ref_idx" ON "credit_ledger" USING btree ("grant_ref_id");
   CREATE INDEX IF NOT EXISTS "credit_ledger_updated_at_idx" ON "credit_ledger" USING btree ("updated_at");
   CREATE INDEX IF NOT EXISTS "credit_ledger_created_at_idx" ON "credit_ledger" USING btree ("created_at");
+  CREATE INDEX IF NOT EXISTS "consent_records_client_idx" ON "consent_records" USING btree ("client_id");
+  CREATE INDEX IF NOT EXISTS "consent_records_plan_version_idx" ON "consent_records" USING btree ("plan_version_id");
   CREATE INDEX IF NOT EXISTS "consent_records_updated_at_idx" ON "consent_records" USING btree ("updated_at");
   CREATE INDEX IF NOT EXISTS "consent_records_created_at_idx" ON "consent_records" USING btree ("created_at");
   CREATE UNIQUE INDEX IF NOT EXISTS "plan_versions_plan_version_uidx" ON "plan_versions" USING btree ("plan_id","version");
@@ -192,11 +199,18 @@ const LOCKED_DOCS_RELS = sql`
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN IF NOT EXISTS "memberships_id" integer;
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN IF NOT EXISTS "credit_ledger_id" integer;
   ALTER TABLE "payload_locked_documents_rels" ADD COLUMN IF NOT EXISTS "consent_records_id" integer;
-  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_membership_plans_id_fk" FOREIGN KEY ("membership_plans_id") REFERENCES "public"."membership_plans"("id") NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_plan_versions_id_fk" FOREIGN KEY ("plan_versions_id") REFERENCES "public"."plan_versions"("id") NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_memberships_id_fk" FOREIGN KEY ("memberships_id") REFERENCES "public"."memberships"("id") NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_credit_ledger_id_fk" FOREIGN KEY ("credit_ledger_id") REFERENCES "public"."credit_ledger"("id") NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_consent_records_id_fk" FOREIGN KEY ("consent_records_id") REFERENCES "public"."consent_records"("id") NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_membership_plans_id_fk";
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_plan_versions_id_fk";
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_memberships_id_fk";
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_credit_ledger_id_fk";
+  ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_consent_records_id_fk";
+  -- Push-parity FK names/actions (probe 2026-11-30): CASCADE, NOT VALID until
+  -- scripts/apply-nonlocking-ddl.ts VALIDATEs them (T009, non-transactional).
+  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_membership_plans_fk" FOREIGN KEY ("membership_plans_id") REFERENCES "public"."membership_plans"("id") ON DELETE CASCADE NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_plan_versions_fk" FOREIGN KEY ("plan_versions_id") REFERENCES "public"."plan_versions"("id") ON DELETE CASCADE NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_memberships_fk" FOREIGN KEY ("memberships_id") REFERENCES "public"."memberships"("id") ON DELETE CASCADE NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_credit_ledger_fk" FOREIGN KEY ("credit_ledger_id") REFERENCES "public"."credit_ledger"("id") ON DELETE CASCADE NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+  DO $$ BEGIN ALTER TABLE "payload_locked_documents_rels" ADD CONSTRAINT "payload_locked_documents_rels_consent_records_fk" FOREIGN KEY ("consent_records_id") REFERENCES "public"."consent_records"("id") ON DELETE CASCADE NOT VALID; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 `
 
 export async function up({ db }: MigrateUpArgs): Promise<void> {
@@ -227,9 +241,12 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
         OR EXISTS (SELECT 1 FROM consent_records)
         OR EXISTS (SELECT 1 FROM telegram_staff_confirmations)
         OR EXISTS (SELECT 1 FROM package_refund_markers)
-        OR EXISTS (SELECT 1 FROM slot_reservations WHERE settlement_json IS NOT NULL)
-        OR EXISTS (SELECT 1 FROM telegram_outbox WHERE lease_token IS NOT NULL)
-        OR EXISTS (SELECT 1 FROM orders WHERE refund_attempt_id IS NOT NULL)
+        OR (EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'slot_reservations' AND column_name = 'settlement_json')
+            AND EXISTS (SELECT 1 FROM slot_reservations WHERE settlement_json IS NOT NULL))
+        OR (EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'telegram_outbox' AND column_name = 'lease_token')
+            AND EXISTS (SELECT 1 FROM telegram_outbox WHERE lease_token IS NOT NULL))
+        OR (EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'orders' AND column_name = 'refund_attempt_id')
+            AND EXISTS (SELECT 1 FROM orders WHERE refund_attempt_id IS NOT NULL))
         OR EXISTS (SELECT 1 FROM telegram_staff_confirmations WHERE slot_fingerprint IS NOT NULL OR schedule_version IS NOT NULL)
         OR EXISTS (SELECT 1 FROM payload_locked_documents_rels WHERE membership_plans_id IS NOT NULL OR plan_versions_id IS NOT NULL OR memberships_id IS NOT NULL OR credit_ledger_id IS NOT NULL OR consent_records_id IS NOT NULL)
         OR EXISTS (SELECT 1 FROM payload_jobs WHERE task_slug = 'order-refund')
@@ -248,6 +265,12 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
     DROP INDEX IF EXISTS "consent_records_updated_at_idx";
     DROP INDEX IF EXISTS "credit_ledger_created_at_idx";
     DROP INDEX IF EXISTS "credit_ledger_updated_at_idx";
+    DROP INDEX IF EXISTS "credit_ledger_grant_ref_idx";
+    DROP INDEX IF EXISTS "credit_ledger_plan_version_idx";
+    DROP INDEX IF EXISTS "credit_ledger_membership_idx";
+    DROP INDEX IF EXISTS "credit_ledger_client_idx";
+    DROP INDEX IF EXISTS "consent_records_plan_version_idx";
+    DROP INDEX IF EXISTS "consent_records_client_idx";
     DROP INDEX IF EXISTS "memberships_created_at_idx";
     DROP INDEX IF EXISTS "memberships_updated_at_idx";
     DROP INDEX IF EXISTS "memberships_consent_record_idx";
@@ -260,30 +283,35 @@ export async function down({ db }: MigrateDownArgs): Promise<void> {
     DROP INDEX IF EXISTS "plan_versions_created_at_idx";
     DROP INDEX IF EXISTS "plan_versions_updated_at_idx";
     DROP INDEX IF EXISTS "plan_versions_plan_idx";
-    DROP INDEX IF EXISTS "consent_records_created_at_idx";
-    DROP INDEX IF EXISTS "consent_records_updated_at_idx";
     DROP INDEX IF EXISTS "membership_plans_created_at_idx";
     DROP INDEX IF EXISTS "membership_plans_updated_at_idx";
     DROP INDEX IF EXISTS "membership_plans_current_version_idx";
     DROP INDEX IF EXISTS "membership_plans_performer_id_idx";
+    ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_consent_records_fk";
     ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_consent_records_id_fk";
+    ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_credit_ledger_fk";
     ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_credit_ledger_id_fk";
+    ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_memberships_fk";
     ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_memberships_id_fk";
+    ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_plan_versions_fk";
     ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_plan_versions_id_fk";
+    ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_membership_plans_fk";
     ALTER TABLE "payload_locked_documents_rels" DROP CONSTRAINT IF EXISTS "payload_locked_documents_rels_membership_plans_id_fk";
     ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "consent_records_id";
     ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "credit_ledger_id";
     ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "memberships_id";
     ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "plan_versions_id";
     ALTER TABLE "payload_locked_documents_rels" DROP COLUMN IF EXISTS "membership_plans_id";
-    DROP TABLE IF EXISTS "package_refund_markers";
-    DROP TABLE IF EXISTS "telegram_staff_confirmations";
-    DROP TABLE IF EXISTS "consent_records";
+    ALTER TABLE "membership_plans" DROP CONSTRAINT IF EXISTS "membership_plans_current_version_id_plan_versions_id_fk";
+    ALTER TABLE "plan_versions" DROP CONSTRAINT IF EXISTS "plan_versions_plan_id_membership_plans_id_fk";
     DROP TABLE IF EXISTS "credit_ledger";
     DROP TABLE IF EXISTS "memberships";
+    DROP TABLE IF EXISTS "consent_records";
     DROP TABLE IF EXISTS "plan_versions_rels";
     DROP TABLE IF EXISTS "plan_versions";
     DROP TABLE IF EXISTS "membership_plans";
+    DROP TABLE IF EXISTS "package_refund_markers";
+    DROP TABLE IF EXISTS "telegram_staff_confirmations";
     ALTER TABLE "telegram_outbox" DROP COLUMN IF EXISTS "lease_token";
     ALTER TABLE "orders" DROP COLUMN IF EXISTS "refund_attempt_id";
     ALTER TABLE "slot_reservations" DROP COLUMN IF EXISTS "settlement_json";
