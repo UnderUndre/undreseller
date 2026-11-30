@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   assertProviderAmountMatch,
@@ -113,5 +113,38 @@ describe('assertProviderAmountMatch — Telegram Stars (XTR, legacy 007 canon)',
 
   it('tiny order floors at 1 star', () => {
     expect(expectedStarsPrice({ totalMinor: 1 })).toBe(1)
+  })
+})
+
+describe('017 fake gateway production guard', () => {
+  it('instrumentation fails closed when E2E_GATEWAY=fake in production', async () => {
+    const previousNodeEnv = process.env.NODE_ENV
+    const previousGateway = process.env.E2E_GATEWAY
+    ;(process.env as { NODE_ENV?: string }).NODE_ENV = 'production'
+    process.env.E2E_GATEWAY = 'fake'
+    try {
+      const { register } = await import('@/instrumentation')
+      await expect(register()).rejects.toThrow('E2E_GATEWAY=fake is forbidden in production')
+    } finally {
+      ;(process.env as { NODE_ENV?: string }).NODE_ENV = previousNodeEnv
+      process.env.E2E_GATEWAY = previousGateway
+    }
+  })
+
+  it('gateway module initialization fails closed when E2E_GATEWAY=fake in production', async () => {
+    const previousNodeEnv = process.env.NODE_ENV
+    const previousGateway = process.env.E2E_GATEWAY
+    ;(process.env as { NODE_ENV?: string }).NODE_ENV = 'production'
+    process.env.E2E_GATEWAY = 'fake'
+    vi.resetModules()
+    try {
+      await expect(import('@/lib/payments/stripeGateway')).rejects.toThrow(
+        'E2E_GATEWAY=fake is forbidden in production',
+      )
+    } finally {
+      ;(process.env as { NODE_ENV?: string }).NODE_ENV = previousNodeEnv
+      process.env.E2E_GATEWAY = previousGateway
+      vi.resetModules()
+    }
   })
 })

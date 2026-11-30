@@ -202,6 +202,8 @@ describe('Spec 012 — Deposit to Hold Flow', () => {
     // Webhook delivers payment_intent.succeeded with the $20 deposit (2000 minor)
     const applyResult = await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: booking.paymentIntentId as string,
       eventType: 'payment_intent.succeeded',
       amountMinor: 2000,
@@ -257,6 +259,8 @@ describe('Spec 012 — Deposit to Hold Flow', () => {
     // Settle payment
     const applyResult = await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: booking.paymentIntentId as string,
       eventType: 'payment_intent.succeeded',
       amountMinor: 3000,
@@ -314,6 +318,8 @@ describe('Spec 012 — Deposit to Hold Flow', () => {
 
     await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: booking.paymentIntentId as string,
       eventType: 'payment_intent.succeeded',
       amountMinor: 5000,

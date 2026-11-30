@@ -182,9 +182,12 @@ describe('T311 — deposit policy + PREPAID booking (FR-301/302/308)', () => {
       gateway: gw,
     })
     const ref = `pi_test_${created.reservationId}`
+    const eventId = crypto.randomUUID()
     for (let i = 0; i < 3; i++) {
       const out = await applyGatewayEvent(payload, {
         provider: 'STRIPE',
+        eventId,
+        admittedAt: new Date(),
         providerRef: ref,
         eventType: 'payment_intent.succeeded',
         amountMinor: 5000,
@@ -204,6 +207,28 @@ describe('T311 — deposit policy + PREPAID booking (FR-301/302/308)', () => {
     expect(r.status).toBe('BOOKED')
     expect(r.order_status).toBe('completed')
     expect(Number(r.ledger_count)).toBe(1)
+
+    const distinctEvent = await applyGatewayEvent(payload, {
+      provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
+      providerRef: ref,
+      eventType: 'payment_intent.succeeded',
+      amountMinor: 5000,
+      currency: 'usd',
+    })
+    expect(distinctEvent).toMatchObject({ deduped: false, outcome: 'ignored' })
+    const after = await db.execute({
+      drizzle: db.drizzle,
+      sql: sql`SELECT sr.status, o.status AS order_status,
+        (SELECT status FROM payment_events WHERE provider_ref = ${ref} ORDER BY id DESC LIMIT 1) AS last_ledger_status
+        FROM slot_reservations sr JOIN orders o ON o.id = sr.order_id WHERE sr.id = ${created.reservationId}`,
+    })
+    expect(after.rows[0]).toMatchObject({
+      status: 'BOOKED',
+      order_status: 'completed',
+      last_ledger_status: 'IGNORED_ORDER_STATE:completed',
+    })
   })
 
   it('late webhook after release + re-book → paid_requires_resolution, never silent PAID (TC-003-005)', async () => {
@@ -233,6 +258,8 @@ describe('T311 — deposit policy + PREPAID booking (FR-301/302/308)', () => {
     // The late payment lands for the FIRST booking's PI
     const out = await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: `pi_test_${first.reservationId}`,
       eventType: 'payment_intent.succeeded',
       amountMinor: toAmountMinor(50),
@@ -266,6 +293,8 @@ describe('T311 — deposit policy + PREPAID booking (FR-301/302/308)', () => {
     })
     const out = await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: `pi_test_${created.reservationId}`,
       eventType: 'payment_intent.succeeded',
       amountMinor: 1, // wrong amount — fail-closed
@@ -296,6 +325,8 @@ describe('T311 — deposit policy + PREPAID booking (FR-301/302/308)', () => {
     })
     const out = await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: `pi_test_${created.reservationId}`,
       eventType: 'payment_intent.payment_failed',
     })
@@ -311,6 +342,8 @@ describe('T311 — deposit policy + PREPAID booking (FR-301/302/308)', () => {
   it('unknown providerRef → UNMATCHED ledger row, 200-equivalent outcome (ACK matrix)', async () => {
     const out = await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: 'pi_unknown_123456',
       eventType: 'payment_intent.succeeded',
       amountMinor: 100,

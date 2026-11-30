@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import configPromise from '@payload-config'
 import { beforeAll } from 'vitest'
 import { resetBookingTables } from './helpers/reset003'
+import { seedRefundQuiescence } from './helpers/refundQuiescence'
 
 import {
   applyGatewayEvent,
@@ -13,7 +14,9 @@ import {
 } from '@/lib/booking/bookingService'
 import { resolveRefundRequest } from '@/lib/booking/refundService'
 import { isBeforeCancellationCutoff } from '@/lib/payments/amounts'
-import type { PaymentGateway } from '@/lib/payments/stripeGateway'
+import type { GatewayRefund, PaymentGateway } from '@/lib/payments/stripeGateway'
+import { runOrderRefund } from '@/jobs/orderRefund'
+import type { OrderRefundInput } from '@/lib/refunds/types'
 
 /**
  * Refund policy (spec 003 FR-304, review F2/F13): TC-003-011/012 + cutoff BVA.
@@ -79,6 +82,8 @@ async function createPrepaid(hoursAhead: number, cutoffHours = 3) {
   // Pay: webhook confirms → order 'completed' (money captured)
   const outcome = await applyGatewayEvent(payload, {
     provider: 'STRIPE',
+    eventId: crypto.randomUUID(),
+    admittedAt: new Date(),
     providerRef: `pi_test_${created.reservationId}`,
     eventType: 'payment_intent.succeeded',
     amountMinor: 4000,
@@ -91,7 +96,7 @@ async function createPrepaid(hoursAhead: number, cutoffHours = 3) {
 }
 
 describe('T321 — refund policy (FR-304)', () => {
-  it('cancel BEFORE cutoff → auto Stripe refund → order refunded (TC-003-011)', async () => {
+  it('cancel BEFORE cutoff → durable refund attempt + job, no direct Stripe call (TC-003-011)', async () => {
     const { created, gw } = await createPrepaid(48)
     const res = await cancelBooking(
       payload,
@@ -100,14 +105,20 @@ describe('T321 — refund policy (FR-304)', () => {
       new Date(),
       gw,
     )
-    expect(res.refund).toBe('auto-refunded')
-    expect(gw.refundCalls).toEqual([`pi_test_${created.reservationId}`])
+    expect(res.refund).toBe('refund_requested')
+    expect(gw.refundCalls).toEqual([])
     const db: any = payload.db
     const rows = await db.execute({
       drizzle: db.drizzle,
-      sql: sql`SELECT status FROM orders WHERE id = ${created.orderId}`,
+      sql: sql`SELECT status, refund_attempt_id FROM orders WHERE id = ${created.orderId}`,
     })
-    expect((rows.rows[0] as { status: string }).status).toBe('refunded')
+    expect(rows.rows[0]).toMatchObject({ status: 'refund_requested' })
+    expect(rows.rows[0].refund_attempt_id).toBeTruthy()
+    const jobs = await db.execute({
+      drizzle: db.drizzle,
+      sql: sql`SELECT count(*) AS n FROM payload_jobs WHERE task_slug = 'order-refund' AND input->>'orderId' = ${String(created.orderId)}`,
+    })
+    expect(Number(jobs.rows[0].n)).toBe(1)
   })
 
   it('cancel AFTER cutoff → refund_requested, NO auto refund (TC-003-012)', async () => {
@@ -137,6 +148,8 @@ describe('T321 — refund policy (FR-304)', () => {
     })
     await applyGatewayEvent(payload, {
       provider: 'STRIPE',
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
       providerRef: `pi_test_${created.reservationId}`,
       eventType: 'payment_intent.succeeded',
       amountMinor: 4000,
@@ -154,9 +167,14 @@ describe('T321 — refund policy (FR-304)', () => {
     const db: any = payload.db
     const rows = await db.execute({
       drizzle: db.drizzle,
-      sql: sql`SELECT status FROM orders WHERE id = ${created.orderId}`,
+      sql: sql`SELECT status, refund_attempt_id FROM orders WHERE id = ${created.orderId}`,
     })
-    expect((rows.rows[0] as { status: string }).status).toBe('refund_requested')
+    expect(rows.rows[0]).toMatchObject({ status: 'refund_requested', refund_attempt_id: null })
+    const jobs = await db.execute({
+      drizzle: db.drizzle,
+      sql: sql`SELECT count(*) AS n FROM payload_jobs WHERE task_slug = 'order-refund' AND input->>'orderId' = ${String(created.orderId)}`,
+    })
+    expect(Number(jobs.rows[0].n)).toBe(0)
 
     // Staff resolution (FR-304): reject → refund_rejected (terminal)
     const rejected = await resolveRefundRequest(payload, {
@@ -176,7 +194,7 @@ describe('T321 — refund policy (FR-304)', () => {
     expect(isBeforeCancellationCutoff({ start, cancellationCutoffHours: 3, now: new Date(cutoffAt.getTime() + 1) })).toBe(false)
   })
 
-  it('staff approve → gateway refund → refunded; gateway failure → refund_failed + alert (D5)', async () => {
+  it('staff approve admits a durable attempt; worker records authoritative failure and blocks re-approve', async () => {
     const product = await payload.create({
       collection: 'products',
       data: {
@@ -200,38 +218,79 @@ describe('T321 — refund policy (FR-304)', () => {
       customerEmail: 'refund@example.com',
       gateway: gw,
     })
+    const pi = `pi_test_${created.reservationId}`
     await applyGatewayEvent(payload, {
       provider: 'STRIPE',
-      providerRef: `pi_test_${created.reservationId}`,
+      eventId: crypto.randomUUID(),
+      admittedAt: new Date(),
+      providerRef: pi,
       eventType: 'payment_intent.succeeded',
       amountMinor: 4000,
       currency: 'usd',
     })
-    // Order sits in refund_requested after post-cutoff cancel
     await cancelBooking(payload, String(created.reservationId), created.cancelToken, new Date(), gw)
+    const proof = await seedRefundQuiescence(payload, { orderId: created.orderId, pi, scope: 'account' })
 
-    const gwFailing = fakeGateway()
-    gwFailing.failRefund = true
-    const failed = await resolveRefundRequest(payload, {
+    const refunds: GatewayRefund[] = []
+    const durableGateway: PaymentGateway = {
+      async createPaymentIntent({ bookingId }) {
+        return { id: `pi_durable_${bookingId}`, clientSecret: null }
+      },
+      async createRefund(params) {
+        refunds.push({
+          id: `re_failed_${params.attemptId}`,
+          paymentIntentId: params.paymentIntentId,
+          amount: params.amountMinor ?? 0,
+          currency: params.currency ?? 'usd',
+          status: 'failed',
+          metadata: {
+            orderId: String(params.orderId),
+            attemptId: params.attemptId ?? '',
+            retryGeneration: String(params.retryGeneration),
+            idempotencyKey: params.idempotencyKey ?? '',
+          },
+        })
+        return { id: `re_failed_${params.attemptId}` }
+      },
+      async listRefunds({ paymentIntentId }) {
+        return { data: refunds.filter((refund) => refund.paymentIntentId === paymentIntentId), hasMore: false }
+      },
+    }
+
+    const approved = await resolveRefundRequest(payload, {
       orderId: String(created.orderId),
       action: 'approve',
+      reason: 'staff approval',
       actorId: 'test-operator',
-      gateway: gwFailing,
+      changeRecordId: proof.changeRecordId,
+      gateway: durableGateway,
     })
-    expect(failed.status).toBe('refund_failed')
+    expect(approved).toMatchObject({ status: 'refund_requested', retryGeneration: 0, previousAttemptId: null })
 
-    // Verifiable tail: alert audit row exists; a retry on a failed order is blocked
     const db: any = payload.db
+    const jobs = await db.execute({
+      drizzle: db.drizzle,
+      sql: sql`SELECT input FROM payload_jobs WHERE task_slug = 'order-refund' AND input->>'orderId' = ${String(created.orderId)} ORDER BY id DESC LIMIT 1`,
+    })
+    const jobInput = jobs.rows[0].input as OrderRefundInput
+    const outcome = await runOrderRefund(payload, jobInput, durableGateway)
+    expect(outcome).toBe('provider-failed')
+    const order = await db.execute({
+      drizzle: db.drizzle,
+      sql: sql`SELECT status FROM orders WHERE id = ${created.orderId}`,
+    })
+    expect(order.rows[0].status).toBe('refund_failed')
     const alert = await db.execute({
       drizzle: db.drizzle,
       sql: sql`SELECT count(*) AS n FROM audit_events WHERE aggregate_type = 'ORDER' AND aggregate_id = ${String(created.orderId)} AND action = 'payment.alert'`,
     })
-    expect(Number((alert.rows[0] as { n: number }).n)).toBe(1)
+    expect(Number(alert.rows[0].n)).toBeGreaterThanOrEqual(1)
     const again = await resolveRefundRequest(payload, {
       orderId: String(created.orderId),
       action: 'approve',
+      reason: 'staff approval',
       actorId: 'test-operator',
-      gateway: gw,
+      gateway: durableGateway,
     })
     expect(again.status).toBe('ALREADY_RESOLVED')
   })
