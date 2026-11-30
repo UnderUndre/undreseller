@@ -8,13 +8,35 @@ import { BookingError } from '@/lib/booking/bookingService'
  * integration-testable without network. Production binding is `stripeGateway`
  * (lazy client — a missing key fails at first use, never at boot/build).
  */
+export interface GatewayRefund {
+  id: string
+  paymentIntentId: string
+  amount: number
+  currency: string
+  status: string | null
+  metadata: Record<string, string>
+}
+
 export interface PaymentGateway {
   createPaymentIntent(params: {
     amountMinor: number
     currency: string
     bookingId: number
   }): Promise<{ id: string; clientSecret: string | null }>
-  createRefund(params: { paymentIntentId: string; idempotencyKey?: string }): Promise<{ id: string }>
+  createRefund(params: {
+    paymentIntentId: string
+    idempotencyKey?: string
+    orderId?: number
+    attemptId?: string
+    retryGeneration?: number
+    amountMinor?: number
+    currency?: string
+  }): Promise<{ id: string }>
+  listRefunds?(params: {
+    paymentIntentId: string
+    limit?: number
+    startingAfter?: string
+  }): Promise<{ data: GatewayRefund[]; hasMore: boolean }>
   /**
    * 016 package purchase (FR-1604, fix AG-F1): hosted Checkout (mode=payment)
    * carrying purchase metadata; fulfillment happens ONLY in the webhook
@@ -53,12 +75,34 @@ function getStripe(): Stripe {
  * confirmation page renders <DepositPayment> end-to-end. The prod path without
  * the env var is byte-identical to the pre-015 gateway.
  */
+const fakeRefunds = new Map<string, GatewayRefund[]>()
+
 const fakeGateway: PaymentGateway = {
   async createPaymentIntent({ bookingId }) {
     return { id: `pi_e2e_${bookingId}`, clientSecret: `pi_e2e_${bookingId}_secret_e2e` }
   },
-  async createRefund({ paymentIntentId }) {
-    return { id: `re_e2e_${paymentIntentId}` }
+  async createRefund({ paymentIntentId, idempotencyKey, orderId, attemptId, retryGeneration, amountMinor, currency }) {
+    const metadata: Record<string, string> = {}
+    if (orderId !== undefined) metadata.orderId = String(orderId)
+    if (attemptId !== undefined) metadata.attemptId = attemptId
+    if (retryGeneration !== undefined) metadata.retryGeneration = String(retryGeneration)
+    if (idempotencyKey !== undefined) metadata.idempotencyKey = idempotencyKey
+    const refund: GatewayRefund = {
+      id: `re_e2e_${paymentIntentId}`,
+      paymentIntentId,
+      amount: amountMinor ?? 0,
+      currency: currency ?? 'usd',
+      status: 'succeeded',
+      metadata,
+    }
+    fakeRefunds.set(paymentIntentId, [...(fakeRefunds.get(paymentIntentId) ?? []), refund])
+    return { id: refund.id }
+  },
+  async listRefunds({ paymentIntentId, limit = 100, startingAfter }) {
+    const all = fakeRefunds.get(paymentIntentId) ?? []
+    const start = startingAfter ? all.findIndex((refund) => refund.id === startingAfter) + 1 : 0
+    const data = all.slice(start, start + limit)
+    return { data, hasMore: start + data.length < all.length }
   },
   async createPackageCheckoutSession({ planVersionId, clientId }) {
     return { url: `/memberships?e2eCheckout=pi_e2e_pkg_${planVersionId}_${clientId}` }
@@ -66,6 +110,9 @@ const fakeGateway: PaymentGateway = {
 }
 
 const isFakeGateway = process.env.E2E_GATEWAY === 'fake'
+if (isFakeGateway && process.env.NODE_ENV === 'production') {
+  throw new Error('E2E_GATEWAY=fake is forbidden in production')
+}
 
 export const stripeGateway: PaymentGateway = isFakeGateway
   ? fakeGateway
@@ -80,12 +127,36 @@ export const stripeGateway: PaymentGateway = isFakeGateway
         return { id: intent.id, clientSecret: intent.client_secret }
       },
 
-      async createRefund({ paymentIntentId, idempotencyKey }) {
+      async createRefund({ paymentIntentId, idempotencyKey, orderId, attemptId, retryGeneration }) {
+        const metadata: Record<string, string> = {}
+        if (orderId !== undefined) metadata.orderId = String(orderId)
+        if (attemptId !== undefined) metadata.attemptId = attemptId
+        if (retryGeneration !== undefined) metadata.retryGeneration = String(retryGeneration)
+        if (idempotencyKey !== undefined) metadata.idempotencyKey = idempotencyKey
         const refund = await getStripe().refunds.create(
-          { payment_intent: paymentIntentId },
-          idempotencyKey ? { idempotencyKey } : undefined,
+          { payment_intent: paymentIntentId, ...(Object.keys(metadata).length > 0 ? { metadata } : {}) },
+          idempotencyKey ? { idempotencyKey, timeout: 10_000 } : { timeout: 10_000 },
         )
         return { id: refund.id }
+      },
+
+      async listRefunds({ paymentIntentId, limit = 100, startingAfter }) {
+        const page = await getStripe().refunds.list({
+          payment_intent: paymentIntentId,
+          limit,
+          ...(startingAfter ? { starting_after: startingAfter } : {}),
+        })
+        return {
+          data: page.data.map((refund) => ({
+            id: refund.id,
+            paymentIntentId,
+            amount: refund.amount,
+            currency: refund.currency,
+            status: refund.status,
+            metadata: (refund.metadata ?? {}) as Record<string, string>,
+          })),
+          hasMore: page.has_more,
+        }
       },
 
       async createPackageCheckoutSession({ planVersionId, clientId, priceMinor, currency, title }) {
