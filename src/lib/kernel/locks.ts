@@ -22,6 +22,16 @@ function lockKey(prefix: string, id: string | number): string {
   return `${prefix}${String(id)}`
 }
 
+export async function lockPackageEntitlement(trx: TrxLike, pi: string): Promise<void> {
+  await trx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey('package_entitlement:', pi)}))`)
+}
+
+export async function lockPackageEntitlements(trx: TrxLike, pis: Iterable<string>): Promise<void> {
+  for (const pi of [...new Set(pis)].sort()) {
+    await lockPackageEntitlement(trx, pi)
+  }
+}
+
 export async function lockResource(trx: TrxLike, resourceId: string): Promise<void> {
   await trx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey('resource_slot_lock_', resourceId)}))`)
 }
