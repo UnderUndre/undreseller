@@ -326,6 +326,18 @@ export interface Order {
   amount?: number | null;
   currency?: 'USD' | null;
   /**
+   * Settlement decision snapshot (append via domain service only).
+   */
+  settlementJson?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
    * Durable refund attempt UUID (017 FR-1708; admission CAS binding).
    */
   refundAttemptId?: string | null;
@@ -1583,7 +1595,7 @@ export interface CreditLedger {
    */
   amount: number;
   /**
-   * Self-FK credit_ledger.grant_id → credit_ledger(id) — lot accounting (fix F3)
+   * Self-FK credit_ledger.grant_ref_id → credit_ledger(id) — lot accounting (fix F3)
    */
   grantRef?: (number | null) | CreditLedger;
   /**
@@ -2815,6 +2827,7 @@ export interface OrdersSelect<T extends boolean = true> {
   status?: T;
   amount?: T;
   currency?: T;
+  settlementJson?: T;
   refundAttemptId?: T;
   accessToken?: T;
   stripePaymentIntentRef?: T;

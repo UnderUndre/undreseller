@@ -112,6 +112,15 @@ export const plugins: Plugin[] = [
             return field
           }),
           {
+            name: 'settlementJson',
+            type: 'json',
+            access: {
+              create: () => false,
+              update: () => false,
+            },
+            admin: { readOnly: true, description: 'Settlement decision snapshot (append via domain service only).' },
+          },
+          {
             // 017 (FR-1708, T005): durable refund attempt binding — nullable UUID
             // written by the refund admission CAS; metadata-only (no behavioral
             // meaning), admin-only read, validated shape.
