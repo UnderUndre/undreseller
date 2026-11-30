@@ -5,8 +5,6 @@
 
 **Repository**: `UnderUndre/undreseller`
 **Foundation**: the official [Payload Ecommerce Template](https://github.com/payloadcms/payload/blob/3.x/templates/ecommerce) (payload 3.93.0 / Next 16.4.1 / React 19.2.9 / next-intl 4.15 / grammY 1.46 / PostgreSQL 16) — pinned
-**Lineage**: rebased 2026-11-06; the legacy 001–007 line (Next 15 + Prisma) is preserved read-only in `../undreseller-legacy`
-**Business plan**: `undreplans/docs/projects/undreseller/undreseller-business-plan.md` v20.3 (ICP: service businesses, solo → multi-staff)
 **Compliance**: ISO/IEC/IEEE 29148:2018 · ISO/IEC/IEEE 12207:2017 · NIST SP 800-218 SSDF
 **README на русском**: [`README.ru.md`](README.ru.md)
 

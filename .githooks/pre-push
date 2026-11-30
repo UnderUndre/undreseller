@@ -1,12 +1,58 @@
 #!/bin/sh
-# Pre-push quality gate (spec 017 FR-1726, T002): every push runs the same
-# gates CI would. Policy: bypass ONLY via the hotfix carve-out (Constitution IX,
-# `git push --no-verify`) and never on money-path branches.
+# Pre-push quality gate (spec 017 FR-1726, T002). Bypass only via the hotfix
+# carve-out (Constitution IX, `git push --no-verify`), never on money-path branches.
 
 set -e
 
-if ! docker compose ps postgres >/dev/null 2>&1 || [ -z "$(docker compose ps -q postgres 2>/dev/null)" ]; then
-  echo "pre-push: postgres is not reachable via docker compose."
+if ! node --input-type=module <<'NODE'
+import fs from 'node:fs'
+import net from 'node:net'
+
+let source
+try {
+  source = fs.readFileSync('test.env', 'utf8')
+} catch {
+  console.error('pre-push: test.env is missing or unreadable')
+  process.exit(1)
+}
+
+const line = source.split(/\r?\n/).find((entry) => entry.trimStart().startsWith('DATABASE_URL='))
+if (!line) {
+  console.error('pre-push: DATABASE_URL is missing from test.env')
+  process.exit(1)
+}
+
+const raw = line.slice(line.indexOf('=') + 1).trim().replace(/^(['"])(.*)\1$/, '$2')
+let url
+try {
+  url = new URL(raw)
+} catch {
+  console.error('pre-push: DATABASE_URL in test.env is invalid')
+  process.exit(1)
+}
+if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
+  console.error('pre-push: DATABASE_URL in test.env must use postgres/postgresql')
+  process.exit(1)
+}
+
+const host = url.hostname
+const port = Number(url.port || 5432)
+await new Promise((resolve, reject) => {
+  const socket = net.createConnection({ host, port })
+  socket.setTimeout(3000)
+  socket.once('connect', () => {
+    socket.end()
+    resolve()
+  })
+  socket.once('timeout', () => {
+    socket.destroy()
+    reject(new Error('timeout'))
+  })
+  socket.once('error', reject)
+})
+NODE
+then
+  echo "pre-push: Postgres from test.env is not reachable."
   echo "  hint: docker compose --env-file .env up -d postgres"
   exit 1
 fi

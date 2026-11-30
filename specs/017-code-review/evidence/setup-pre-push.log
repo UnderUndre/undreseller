@@ -1,0 +1,1105 @@
+pre-push: pnpm validate (tsc --noEmit)
+$ tsc --noEmit
+pre-push: pnpm lint
+$ cross-env NODE_OPTIONS=--no-deprecation eslint .
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\postcss.config.js
+  1:1  warning  Assign object to a variable before exporting as module default  import/no-anonymous-default-export
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\(account)\account\addresses\page.tsx
+  39:5   warning  'orders' is assigned a value but never used. Allowed unused vars must match /^_/u          @typescript-eslint/no-unused-vars
+  40:12  warning  'error' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\(account)\account\page.tsx
+  42:12  warning  'error' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+  72:34  warning  'index' is defined but never used. Allowed unused args must match /^_/u                    @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\(account)\orders\page.tsx
+  38:12  warning  'error' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+  50:34  warning  'index' is defined but never used. Allowed unused args must match /^_/u                    @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\[slug]\page.tsx
+  47:9  warning  'url' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\book\waitlist-claim\page.tsx
+   9:10  warning  'computeClaimToken' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  28:13  warning  Unexpected any. Specify a different type                                             @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\book\waitlist-confirm\page.tsx
+  23:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\booking\reschedule\page.tsx
+  22:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\checkout\confirm-order\page.tsx
+   4:17  warning  'Fragment' is defined but never used. Allowed unused vars must match /^_/u                @typescript-eslint/no-unused-vars
+  16:9   warning  'paymentIntent' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\layout.tsx
+   9:10  warning  'ensureStartsWith' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  15:24  warning  'Locale' is defined but never used. Allowed unused vars must match /^_/u            @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\login\page.tsx
+  4:8  warning  'Link' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\logout\LogoutPage\index.tsx
+  7:38  warning  'props' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\[locale]\robots.ts
+  1:1  warning  Unused eslint-disable directive (no problems were reported from 'no-restricted-exports')
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\api\admin\calendar-feed\[resourceId]\route.ts
+  31:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  53:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  55:60  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\api\approvals\route.ts
+  1:10  warning  'sql' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\api\booking\[id]\reschedule\route.ts
+  23:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\api\calendar\feed\[resourceId]\route.ts
+   9:10  warning  'computeFeedToken' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  45:31  warning  Unexpected any. Specify a different type                                            @typescript-eslint/no-explicit-any
+  48:15  warning  Unexpected any. Specify a different type                                            @typescript-eslint/no-explicit-any
+  65:31  warning  Unexpected any. Specify a different type                                            @typescript-eslint/no-explicit-any
+  75:15  warning  Unexpected any. Specify a different type                                            @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\api\memberships\checkout-confirm\route.ts
+  28:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\app\api\waitlist\[entryId]\route.ts
+  19:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Carousel\Component.tsx
+  14:11  warning  'id' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Checkbox\index.tsx
+  10:10  warning  'Error' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  19:22  warning  Unexpected any. Specify a different type                                 @typescript-eslint/no-explicit-any
+  22:16  warning  Unexpected any. Specify a different type                                 @typescript-eslint/no-explicit-any
+  24:15  warning  Unexpected any. Specify a different type                                 @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Component.tsx
+  146:43  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Country\index.tsx
+  21:35  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  24:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Email\index.tsx
+  17:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Number\index.tsx
+   8:10  warning  'Error' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  17:22  warning  Unexpected any. Specify a different type                                 @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Select\index.tsx
+  20:35  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  23:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\State\index.tsx
+  21:35  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  24:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Text\index.tsx
+  17:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\blocks\Form\Textarea\index.tsx
+  17:22  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\collections\Pages\hooks\revalidatePage.ts
+  3:26  warning  'revalidateTag' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\collections\PlanVersions.ts
+  3:10  warning  'adminOnly' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\collections\Products\index.ts
+  102:75  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\collections\Users\index.ts
+  6:10  warning  'publicAccess' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Cart\AddToCart.tsx
+  19:9  warning  The 'variants' logical expression could make the dependencies of useMemo Hook (at line 38) change on every render. Move it inside the useMemo callback. Alternatively, wrap the initialization of 'variants' in its own useMemo() Hook  react-hooks/exhaustive-deps
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Cart\CartModal.tsx
+  33:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Cart\CartModal.tsx:33:5
+  31 |   useEffect(() => {
+  32 |     // Close the cart modal when the pathname changes.
+> 33 |     setIsOpen(false)
+     |     ^^^^^^^^^ Avoid calling setState() directly within an effect
+  34 |   }, [pathname])
+  35 |
+  36 |   const totalQuantity = useMemo(() => {  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Cart\OpenCart.tsx
+  2:8   warning  'clsx' is defined but never used. Allowed unused vars must match /^_/u          @typescript-eslint/no-unused-vars
+  3:10  warning  'ShoppingCart' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  7:3   warning  'className' is defined but never used. Allowed unused args must match /^_/u     @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\CategoryTabs\Item.tsx
+  15:9  warning  'q' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Header\MobileMenu.tsx
+  32:9  warning  'closeMobileMenu' is assigned a value but never used. Allowed unused vars must match /^_/u                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     @typescript-eslint/no-unused-vars
+  45:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Header\MobileMenu.tsx:45:5
+  43 |
+  44 |   useEffect(() => {
+> 45 |     setIsOpen(false)
+     |     ^^^^^^^^^ Avoid calling setState() directly within an effect
+  46 |   }, [pathname, searchParams])
+  47 |
+  48 |   return (  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Media\Image\index.tsx
+  30:10  warning  'isLoading' is assigned a value but never used. Allowed unused elements of array destructuring must match /^_/u  @typescript-eslint/no-unused-vars
+  50:11  warning  'filename' is assigned a value but never used. Allowed unused vars must match /^_/u                              @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\Media\index.tsx
+  12:31  warning  Unexpected any. Specify a different type                                                                     @typescript-eslint/no-explicit-any
+  22:41  warning  Image elements must have an alt prop, either with meaningful text, or an empty string for decorative images  jsx-a11y/alt-text
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\ProductGridItem\index.tsx
+  1:24  warning  'Variant' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\ProductItem\index.tsx
+   2:10  warning  'OrderStatus' is defined but never used. Allowed unused vars must match /^_/u     @typescript-eslint/no-unused-vars
+   4:10  warning  'Button' is defined but never used. Allowed unused vars must match /^_/u          @typescript-eslint/no-unused-vars
+   5:19  warning  'MediaType' is defined but never used. Allowed unused vars must match /^_/u       @typescript-eslint/no-unused-vars
+   5:30  warning  'Order' is defined but never used. Allowed unused vars must match /^_/u           @typescript-eslint/no-unused-vars
+   6:10  warning  'formatDateTime' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  22:3   warning  'style' is assigned a value but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\booking\ClaimWaitlistClient.tsx
+  30:9  warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination  @next/next/no-location-assign-relative-destination
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\booking\LocalTime.tsx
+  20:7  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\booking\LocalTime.tsx:20:7
+  18 |     if (endIso) {
+  19 |       const endD = new Date(endIso)
+> 20 |       setFormatted(`${d.toLocaleString(localeTag)} — ${endD.toLocaleTimeString(localeTag)}`)
+     |       ^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  21 |     } else {
+  22 |       setFormatted(d.toLocaleString(localeTag))
+  23 |     }  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\booking\ReschedulePicker.tsx
+  40:10  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\booking\ReschedulePicker.tsx:40:10
+  38 |
+  39 |   useEffect(() => {
+> 40 |     void loadSlots()
+     |          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  41 |   }, [loadSlots])
+  42 |
+  43 |   async function pick(slotStart: string) {  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\booking\SlotGrid.tsx
+  85:10  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\booking\SlotGrid.tsx:85:10
+  83 |
+  84 |   useEffect(() => {
+> 85 |     void loadSlots()
+     |          ^^^^^^^^^ Avoid calling setState() directly within an effect
+  86 |   }, [loadSlots])
+  87 |
+  88 |   const navigateToConfirmation = (data: { reservationId: string; accessToken: string; cancelToken: string }) => {  react-hooks/set-state-in-effect
+  92:7   warning  Do not use `window.location.href` to navigate to internal Next.js pages. Use `redirect()` in the render phase, or `useRouter().push()` in Client Components' event handlers instead. See: https://nextjs.org/docs/messages/no-location-assign-relative-destination                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            @next/next/no-location-assign-relative-destination
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\checkout\CheckoutPage.tsx
+   63:11  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\checkout\CheckoutPage.tsx:63:11
+  61 |         const defaultAddress = addresses[0]
+  62 |         if (defaultAddress) {
+> 63 |           setBillingAddress(defaultAddress)
+     |           ^^^^^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  64 |         }
+  65 |       }
+  66 |     }  react-hooks/set-state-in-effect
+   67:6   warning  React Hook useEffect has a missing dependency: 'shippingAddress'. Either include it or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           react-hooks/exhaustive-deps
+  105:5   warning  React Hook useCallback has missing dependencies: 'email' and 'initiatePayment'. Either include them or remove the dependency array                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           react-hooks/exhaustive-deps
+  302:12  warning  Use "@ts-expect-error" instead of "@ts-ignore", as "@ts-ignore" will do nothing if the following line is error-free                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          @typescript-eslint/ban-ts-comment
+  361:28  warning  'id' is assigned a value but never used. Allowed unused vars must match /^_/u                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\AccountForm\index.tsx
+   5:10  warning  'Message' is defined but never used. Allowed unused vars must match /^_/u                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           @typescript-eslint/no-unused-vars
+  36:22  warning  Compilation Skipped: Use of incompatible library
+
+This API returns functions which cannot be memoized without leading to stale UI. To prevent this, by default React Compiler will skip memoizing this component/hook. However, you may see issues if values from this API are passed to other components/hooks that are memoized.
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\AccountForm\index.tsx:36:22
+  34 |
+  35 |   const password = useRef({})
+> 36 |   password.current = watch('password', '')
+     |                      ^^^^^ React Hook Form's `useForm()` API returns a `watch()` function which cannot be memoized safely.
+  37 |
+  38 |   const router = useRouter()
+  39 |  react-hooks/incompatible-library
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\CheckoutForm\index.tsx
+  32:5  warning  Compilation Skipped: Existing memoization could not be preserved
+
+React Compiler has skipped optimizing this component because the existing manual memoization could not be preserved. The inferred dependencies did not match the manually specified dependencies, which could cause the value to change more or less frequently than expected. The inferred dependency was `billingAddress`, but the source dependencies were [setProcessingPayment, stripe, elements, customerEmail, billingAddress?.phone, billingAddress?.addressLine1, billingAddress?.addressLine2, billingAddress?.city, billingAddress?.state, billingAddress?.postalCode, billingAddress?.country, confirmOrder, clearCart, router]. Inferred less specific property than source.
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\CheckoutForm\index.tsx:32:5
+   30 |
+   31 |   const handleSubmit = useCallback(
+>  32 |     async (e: FormEvent) => {
+      |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+>  33 |       e.preventDefault()
+      | ^^^^^^^^^^^^^^^^^^^^^^^^
+>  34 |       setIsLoading(true)
+      …
+      | ^^^^^^^^^^^^^^^^^^^^^^^^
+> 115 |       }
+      | ^^^^^^^^^^^^^^^^^^^^^^^^
+> 116 |     },
+      | ^^^^^^ Could not preserve existing manual memoization
+  117 |     [
+  118 |       setProcessingPayment,
+  119 |       stripe,  react-hooks/preserve-manual-memoization
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\CreateAccountForm\index.tsx
+  38:22  warning  Compilation Skipped: Use of incompatible library
+
+This API returns functions which cannot be memoized without leading to stale UI. To prevent this, by default React Compiler will skip memoizing this component/hook. However, you may see issues if values from this API are passed to other components/hooks that are memoized.
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\CreateAccountForm\index.tsx:38:22
+  36 |
+  37 |   const password = useRef({})
+> 38 |   password.current = watch('password', '')
+     |                      ^^^^^ React Hook Form's `useForm()` API returns a `watch()` function which cannot be memoized safely.
+  39 |
+  40 |   const onSubmit = useCallback(
+  41 |     async (data: FormData) => {  react-hooks/incompatible-library
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\LoginForm\index.tsx
+  53:47  warning  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\forms\LoginForm\index.tsx:53:47
+  51 |
+  52 |   return (
+> 53 |     <form className="" onSubmit={handleSubmit(onSubmit)}>
+     |                                               ^^^^^^^^ Passing a ref to a function may read its value during render
+  54 |       <Message className="classes.message" error={error} />
+  55 |       <div className="flex flex-col gap-8">
+  56 |         <FormItem>  react-hooks/refs
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\layout\search\Categories.tsx
+  6:10  warning  'FilterList' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\product\Gallery.tsx
+   3:24  warning  'MediaType' is defined but never used. Allowed unused vars must match /^_/u                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 @typescript-eslint/no-unused-vars
+  44:9   warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\product\Gallery.tsx:44:9
+  42 |       })
+  43 |       if (index !== -1) {
+> 44 |         setCurrent(index)
+     |         ^^^^^^^^^^ Avoid calling setState() directly within an effect
+  45 |         api.scrollTo(index, true)
+  46 |       }
+  47 |     }  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\product\StockIndicator.tsx
+  13:9  warning  The 'variants' logical expression could make the dependencies of useMemo Hook (at line 31) change on every render. Move it inside the useMemo callback. Alternatively, wrap the initialization of 'variants' in its own useMemo() Hook  react-hooks/exhaustive-deps
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\ui\carousel.tsx
+  96:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\components\ui\carousel.tsx:96:5
+  94 |   React.useEffect(() => {
+  95 |     if (!api) return
+> 96 |     onSelect(api)
+     |     ^^^^^^^^ Avoid calling setState() directly within an effect
+  97 |     api.on('reInit', onSelect)
+  98 |     api.on('select', onSelect)
+  99 |  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\endpoints\seed\home.ts
+    1:15  warning  'Category' is defined but never used. Allowed unused vars must match /^_/u                                           @typescript-eslint/no-unused-vars
+  613:7   warning  Use "@ts-expect-error" instead of "@ts-ignore", as "@ts-ignore" will do nothing if the following line is error-free  @typescript-eslint/ban-ts-comment
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\endpoints\seed\index.ts
+   44:7   warning  'globals' is assigned a value but never used. Allowed unused vars must match /^_/u                                               @typescript-eslint/no-unused-vars
+  152:5   warning  'accessoriesCategory' is assigned a value but never used. Allowed unused elements of array destructuring must match /^_/u        @typescript-eslint/no-unused-vars
+  274:5   warning  'hoodieID' is assigned a value but never used. Allowed unused vars must match /^_/u                                              @typescript-eslint/no-unused-vars
+  280:5   warning  'largeTshirtHoodieVariant' is assigned a value but never used. Allowed unused elements of array destructuring must match /^_/u   @typescript-eslint/no-unused-vars
+  281:5   warning  'xlargeTshirtHoodieVariant' is assigned a value but never used. Allowed unused elements of array destructuring must match /^_/u  @typescript-eslint/no-unused-vars
+  319:13  warning  'contactPage' is assigned a value but never used. Allowed unused elements of array destructuring must match /^_/u                @typescript-eslint/no-unused-vars
+  339:9   warning  'customerUSAddress' is assigned a value but never used. Allowed unused vars must match /^_/u                                     @typescript-eslint/no-unused-vars
+  348:9   warning  'customerUKAddress' is assigned a value but never used. Allowed unused vars must match /^_/u                                     @typescript-eslint/no-unused-vars
+  359:9   warning  'pendingTransaction' is assigned a value but never used. Allowed unused vars must match /^_/u                                    @typescript-eslint/no-unused-vars
+  392:5   warning  'succeededTransactionID' is assigned a value but never used. Allowed unused vars must match /^_/u                                @typescript-eslint/no-unused-vars
+  398:9   warning  'openCart' is assigned a value but never used. Allowed unused vars must match /^_/u                                              @typescript-eslint/no-unused-vars
+  416:9   warning  'abandonedCart' is assigned a value but never used. Allowed unused vars must match /^_/u                                         @typescript-eslint/no-unused-vars
+  456:5   warning  'completedCartID' is assigned a value but never used. Allowed unused vars must match /^_/u                                       @typescript-eslint/no-unused-vars
+  461:9   warning  'orderInCompleted' is assigned a value but never used. Allowed unused vars must match /^_/u                                      @typescript-eslint/no-unused-vars
+  485:9   warning  'orderInProcessing' is assigned a value but never used. Allowed unused vars must match /^_/u                                     @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\endpoints\seed\product-hat.ts
+   1:34  warning  'VariantOption' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  17:3   warning  'variantTypes' is defined but never used. Allowed unused args must match /^_/u   @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\aiTriage.ts
+  111:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\bookingEmail.ts
+   38:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  101:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\expirySweep.ts
+  21:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\gdprPurge.ts
+  20:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\holdSweep.ts
+  19:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  51:46  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\intentSweep.ts
+  16:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\orderRefund.ts
+  41:6   warning  'DbLike' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  49:13  warning  Unexpected any. Specify a different type                                  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\jobs\waitlistJobs.ts
+  49:13  warning  Unexpected any. Specify a different type                                        @typescript-eslint/no-explicit-any
+  51:9   warning  'now' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\availability\resolver.ts
+  117:51  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\booking\bookingService.ts
+    47:7   warning  'ACTIVE_STATUSES_SQL' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+   117:51  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   348:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   350:76  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   606:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   681:44  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   778:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   780:77  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   859:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   861:44  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   884:28  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   926:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+   928:60  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1147:27  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1184:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1234:53  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1338:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1339:51  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1384:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1385:51  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1433:13  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+  1496:44  warning  Unexpected any. Specify a different type                                                        @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\booking\cancelValidation.ts
+  25:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\booking\intentService.ts
+   11:3   warning  'BookingError' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+   69:35  warning  Unexpected any. Specify a different type                                        @typescript-eslint/no-explicit-any
+  268:13  warning  Unexpected any. Specify a different type                                        @typescript-eslint/no-explicit-any
+  271:44  warning  Unexpected any. Specify a different type                                        @typescript-eslint/no-explicit-any
+  337:13  warning  Unexpected any. Specify a different type                                        @typescript-eslint/no-explicit-any
+  418:13  warning  Unexpected any. Specify a different type                                        @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\booking\refundService.ts
+  30:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\calendar\feedToken.ts
+  31:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\memberships\bookingIntegration.ts
+  100:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\memberships\creditLedger.ts
+  211:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  234:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\memberships\packageFulfillment.ts
+  38:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\memberships\settlement.ts
+  57:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\security\honeypot.ts
+  22:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\telegram\blacklist.ts
+  12:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\telegram\clientBot.ts
+   32:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  122:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\telegram\outbox.ts
+   30:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   80:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  119:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  135:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\telegram\redaction.ts
+  18:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\telegram\staffAuth.ts
+  1:10  warning  'sql' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\telegram\staffBot.ts
+   66:14  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  109:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  144:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\lib\waitlist\waitlistService.ts
+   99:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  100:60  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  200:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  389:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  468:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  569:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\migrations\20261107_003147_booking_gist.ts
+     3:32  warning  'payload' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+     3:41  warning  'req' is defined but never used. Allowed unused args must match /^_/u      @typescript-eslint/no-unused-vars
+  1620:34  warning  'payload' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  1620:43  warning  'req' is defined but never used. Allowed unused args must match /^_/u      @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\migrations\20261112_000002_complete_domain_schema.ts
+    3:32  warning  'payload' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+    3:41  warning  'req' is defined but never used. Allowed unused args must match /^_/u      @typescript-eslint/no-unused-vars
+  252:34  warning  'payload' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  252:43  warning  'req' is defined but never used. Allowed unused args must match /^_/u      @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\providers\Auth\index.tsx
+    7:1    warning  Unused eslint-disable directive (no problems were reported from 'no-unused-vars')
+   14:66   warning  Unused eslint-disable directive (no problems were reported from 'no-unused-vars')
+   16:101  warning  Unused eslint-disable directive (no problems were reported from 'no-unused-vars')
+   18:75   warning  Unused eslint-disable directive (no problems were reported from 'no-unused-vars')
+   28:40   warning  Unused eslint-disable directive (no problems were reported from 'no-unused-vars')
+   64:14   warning  'e' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+   92:14   warning  'e' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+  113:14   warning  'e' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+  136:16   warning  'e' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+  165:14   warning  'e' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+  193:14   warning  'e' is defined but never used. Allowed unused caught errors must match /^(_|ignore)/u  @typescript-eslint/no-unused-vars
+  216:14   warning  'T' is defined but never used. Allowed unused vars must match /^_/u                    @typescript-eslint/no-unused-vars
+  216:44   warning  Unused eslint-disable directive (no problems were reported from 'no-unused-vars')
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\providers\Theme\ThemeSelector\index.tsx
+  33:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\providers\Theme\ThemeSelector\index.tsx:33:5
+  31 |   React.useEffect(() => {
+  32 |     const preference = window.localStorage.getItem(themeLocalStorageKey)
+> 33 |     setValue(preference ?? 'auto')
+     |     ^^^^^^^^ Avoid calling setState() directly within an effect
+  34 |   }, [])
+  35 |
+  36 |   return (  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\providers\Theme\index.tsx
+  51:5  warning  Error: Calling setState synchronously within an effect can trigger cascading renders
+
+Effects are intended to synchronize state between React and external systems such as manually updating the DOM, state management libraries, or other platform APIs. In general, the body of an effect should do one or both of the following:
+* Update external systems with the latest state from React.
+* Subscribe for updates from some external system, calling setState in a callback function when external state changes.
+
+Calling setState synchronously within an effect body causes cascading renders that can hurt performance, and is not recommended. (https://react.dev/learn/you-might-not-need-an-effect).
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\providers\Theme\index.tsx:51:5
+  49 |
+  50 |     document.documentElement.setAttribute('data-theme', themeToSet)
+> 51 |     setThemeState(themeToSet)
+     |     ^^^^^^^^^^^^^ Avoid calling setState() directly within an effect
+  52 |   }, [])
+  53 |
+  54 |   return <ThemeContext.Provider value={{ setTheme, theme }}>{children}</ThemeContext.Provider>  react-hooks/set-state-in-effect
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\providers\Theme\types.ts
+  4:43  warning  Unused eslint-disable directive (no problems were reported from 'no-unused-vars')
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\utilities\deepMerge.ts
+  1:1  warning  Do not use "@ts-nocheck" because it alters compilation errors  @typescript-eslint/ban-ts-comment
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\utilities\useClickableCard.ts
+   99:7  warning  Include a description after the "@ts-expect-error" directive to explain why the @ts-expect-error is necessary. The description must be 3 characters or longer  @typescript-eslint/ban-ts-comment
+  103:7  warning  Include a description after the "@ts-expect-error" directive to explain why the @ts-expect-error is necessary. The description must be 3 characters or longer  @typescript-eslint/ban-ts-comment
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\src\utilities\useIgnoredEffect.ts
+  12:16  warning  Unexpected any. Specify a different type                                                                                                                              @typescript-eslint/no-explicit-any
+  13:16  warning  Unexpected any. Specify a different type                                                                                                                              @typescript-eslint/no-explicit-any
+  20:6   warning  React Hook useEffect was passed a dependency list that is not an array literal. This means we can't statically verify whether you've passed the correct dependencies  react-hooks/exhaustive-deps
+  20:6   warning  React Hook useEffect has a missing dependency: 'ignoredDeps'. Either include it or remove the dependency array                                                        react-hooks/exhaustive-deps
+  22:3   warning  React Hook useEffect received a function whose dependencies are unknown. Pass an inline function instead                                                              react-hooks/exhaustive-deps
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tailwind.config.mjs
+  4:1  warning  Assign object to a variable before exporting as module default  import/no-anonymous-default-export
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\helpers\otpFromDb.ts
+  15:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\helpers\seed-booking.ts
+  158:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  199:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  201:51  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  230:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  232:51  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\booking-route.int.spec.ts
+   25:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  128:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  251:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\booking-service.int.spec.ts
+  9:3  warning  'BookingError' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\calendar-feed.int.spec.ts
+  238:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\composite-booking.int.spec.ts
+   29:32  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   94:51  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  107:51  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  400:53  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  481:55  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  486:55  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\deposit-flow.int.spec.ts
+    8:3   warning  'BookingError' is defined but never used. Allowed unused vars must match /^_/u          @typescript-eslint/no-unused-vars
+  115:15  warning  Unexpected any. Specify a different type                                                @typescript-eslint/no-explicit-any
+  214:15  warning  Unexpected any. Specify a different type                                                @typescript-eslint/no-explicit-any
+  258:11  warning  'applyResult' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\gist-race.int.spec.ts
+  14:11  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  43:44  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\helpers\reset003.ts
+  12:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\local-ai-triage.int.spec.ts
+   37:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  381:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  448:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  616:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\prepaid-booking.int.spec.ts
+  127:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  161:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  196:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  242:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  275:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  303:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\refund-policy.int.spec.ts
+   39:33  warning  'amountMinor' is defined but never used. Allowed unused args must match /^_/u  @typescript-eslint/no-unused-vars
+  105:15  warning  Unexpected any. Specify a different type                                       @typescript-eslint/no-explicit-any
+  154:15  warning  Unexpected any. Specify a different type                                       @typescript-eslint/no-explicit-any
+  224:15  warning  Unexpected any. Specify a different type                                       @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\telegram-client.int.spec.ts
+   75:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+   93:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  160:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  219:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  255:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\telegram-outbox.int.spec.ts
+  23:13  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  59:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  87:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\tokens-sweep.int.spec.ts
+  100:16  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  144:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  183:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  249:15  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  289:17  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\trust-gate.int.spec.ts
+   24:14  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  106:33  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+  110:51  warning  Unexpected any. Specify a different type  @typescript-eslint/no-explicit-any
+
+C:\Users\Admin\Documents\Repos\UnderUndre\repos\undreseller\tests\int\waitlist.int.spec.ts
+   20:5   warning  'prevResendKey' is assigned a value but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  103:15  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  218:17  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  269:19  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  284:17  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  314:15  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  369:15  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  413:15  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  451:15  warning  'joinWaitlist' is assigned a value but never used. Allowed unused vars must match /^_/u   @typescript-eslint/no-unused-vars
+  464:17  warning  Unexpected any. Specify a different type                                                  @typescript-eslint/no-explicit-any
+  497:15  warning  'joinWaitlist' is assigned a value but never used. Allowed unused vars must match /^_/u   @typescript-eslint/no-unused-vars
+  527:13  warning  'svc' is assigned a value but never used. Allowed unused vars must match /^_/u            @typescript-eslint/no-unused-vars
+  528:15  warning  'joinWaitlist' is assigned a value but never used. Allowed unused vars must match /^_/u   @typescript-eslint/no-unused-vars
+
+✖ 278 problems (0 errors, 278 warnings)
+  0 errors and 8 warnings potentially fixable with the `--fix` option.
+
+pre-push: pnpm test:int
+$ cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts
+
+[1m[46m RUN [49m[22m [36mv4.1.0 [39m[90mC:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller[39m
+
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:32:54] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/schema-parity.int.spec.ts [2m([22m[2m15 tests[22m[2m)[22m[33m 133801[2mms[22m[39m
+     [33m[2m✓[22m[39m payload migrate creates all 8 tables + key contracts on an empty scratch DB [33m 6457[2mms[22m[39m
+     [33m[2m✓[22m[39m key columns exist: grant_ref_id, settlement_json, lease_token, refund_attempt_id, slot binding [33m 790[2mms[22m[39m
+     [33m[2m✓[22m[39m marker/barrier/plan-version uniques exist; payment_events_full_refund_pi_uidx must NOT [33m 427[2mms[22m[39m
+     [33m[2m✓[22m[39m apply-nonlocking-ddl completes Expand: 5 concurrent indexes valid + 5 FKs validated [33m 4103[2mms[22m[39m
+     [33m[2m✓[22m[39m readiness blocks an invalid concurrent index and an unvalidated FK, then recovers [33m 11985[2mms[22m[39m
+     [33m[2m✓[22m[39m push schema syncs a second scratch DB [33m 6155[2mms[22m[39m
+     [33m[2m✓[22m[39m columns/types/nullability/defaults match on all parity tables [33m 2084[2mms[22m[39m
+     [33m[2m✓[22m[39m indexes + constraints match on the 5 membership tables (allowlist-aware) [33m 2217[2mms[22m[39m
+     [33m[2m✓[22m[39m locked-docs rel FKs are VALID + indexed on BOTH sides after Expand completion [33m 2164[2mms[22m[39m
+     [33m[2m✓[22m[39m negative: a foreign non-order-refund enum label breaks parity (comparator catches it) [33m 317[2mms[22m[39m
+     [33m[2m✓[22m[39m rerun migrate on the aligned ledger changes nothing [33m 4356[2mms[22m[39m
+     [33m[2m✓[22m[39m down() refuses for every migration-owned table, column and durable job reference [33m 76208[2mms[22m[39m
+     [33m[2m✓[22m[39m down() on the EMPTY scratch removes exactly the migration-owned objects [33m 8757[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:08] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/waitlist.int.spec.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 3901[2mms[22m[39m
+     [33m[2m✓[22m[39m STM claim race ×100 → 1 CONFIRMED, 99 re-armed, 0 double-booking (TC-006-007) [33m 2175[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:15] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/trust-gate.int.spec.ts [2m([22m[2m22 tests[22m[2m)[22m[33m 3635[2mms[22m[39m
+     [33m[2m✓[22m[39m composite RL (F3): per-email bucket 3/10min independent of IP; per-IP 10/10min independent of email [33m 777[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:23] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+[13:35:26] [33mWARN[39m: [36mai-triage fallback[39m
+    [35mreservationId[39m: 3
+    [35merrorCode[39m: "NETWORK_ERROR"
+    [35mlatencyMs[39m: 0
+ [32m✓[39m tests/int/local-ai-triage.int.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 3844[2mms[22m[39m
+       [33m[2m✓[22m[39m validates customerNotes bounds and preserves DB hydration on OTP phase 2 (TC-013-003/004/005/006/021) [33m 2521[2mms[22m[39m
+       [33m[2m✓[22m[39m exposes aiTriage in GET /api/approvals for OPERATOR+ only and scrubs >90d in gdprPurge (TC-013-022/023) [33m 312[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:30] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/booking-route.int.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 3089[2mms[22m[39m
+     [33m[2m✓[22m[39m Phase 2: valid intentId + OTP returns 201 BOOKED and sets trust-cookie (F-TQ-03) [33m 2143[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:37] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/api.int.spec.ts [2m([22m[2m1 test[22m[2m)[22m[33m 1790[2mms[22m[39m
+ [32m✓[39m tests/int/access-roles.int.spec.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 1713[2mms[22m[39m
+     [33m[2m✓[22m[39m boot config throws without PAYLOAD_SECRET instead of falling back to empty string [33m 1708[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:42] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/composite-booking.int.spec.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 1479[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:47] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/telegram-client.int.spec.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1139[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:52] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+[13:35:53] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/booking-service.int.spec.ts:191:17
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+ [32m✓[39m tests/int/booking-service.int.spec.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 1085[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:35:57] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+[13:35:58] [31mERROR[39m: [36mstripe down[39m
+    [35mmessage[39m: "PaymentIntent initialization failed"
+    err: {
+      "type": "Error",
+      "message": "stripe down",
+      "stack":
+          Error: stripe down
+              at Object.createPaymentIntent (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/prepaid-booking.int.spec.ts:52:31)
+              at createBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:491:38)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/prepaid-booking.int.spec.ts:150:5
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+[13:35:58] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/prepaid-booking.int.spec.ts:222:5
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+ [32m✓[39m tests/int/prepaid-booking.int.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 1189[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:36:02] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+[13:36:03] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/tokens-sweep.int.spec.ts:317:5
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+ [32m✓[39m tests/int/tokens-sweep.int.spec.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 1197[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:36:06] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+[13:36:07] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/refund-policy.int.spec.ts:96:17
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+[13:36:07] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/refund-policy.int.spec.ts:145:17
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+[13:36:07] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/refund-policy.int.spec.ts:211:5
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+[13:36:07] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/refund-policy.int.spec.ts:259:17
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+ [32m✓[39m tests/int/refund-policy.int.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 940[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:36:11] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+[13:36:12] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/deposit-flow.int.spec.ts:267:23
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+[13:36:12] [31mERROR[39m: [36mInvalid time value[39m
+    [35mmessage[39m: "waitlist-match enqueue failed (release path continues)"
+    err: {
+      "type": "RangeError",
+      "message": "Invalid time value",
+      "stack":
+          RangeError: Invalid time value
+              at Date.toISOString (<anonymous>)
+              at notifySlotFreed (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/waitlist/waitlistService.ts:179:31)
+              at cancelBooking (C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/src/lib/booking/bookingService.ts:715:11)
+              at processTicksAndRejections (node:internal/process/task_queues:104:5)
+              at C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/tests/int/deposit-flow.int.spec.ts:324:23
+              at file:///C:/Users/Admin/Documents/Repos/UnderUndre/repos/undreseller/node_modules/.pnpm/@vitest+runner@4.1.0/node_modules/@vitest/runner/dist/index.js:1258:20
+    }
+ [32m✓[39m tests/int/deposit-flow.int.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 901[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:36:15] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/calendar-feed.int.spec.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 835[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:36:20] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/telegram-outbox.int.spec.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 696[2mms[22m[39m
+[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[⡿] Pulling schema from database...
+[2K[1G[⢿] Pulling schema from database...
+[2K[1G[⣻] Pulling schema from database...
+[2K[1G[⣽] Pulling schema from database...
+[2K[1G[⣷] Pulling schema from database...
+[2K[1G[⣯] Pulling schema from database...
+[2K[1G[⣟] Pulling schema from database...
+[2K[1G[✓] Pulling schema from database...
+[13:36:24] [33mWARN[39m: [36mNo email adapter provided. Email will be written to console. More info at https://payloadcms.com/docs/email/overview.[39m
+ [32m✓[39m tests/int/gist-race.int.spec.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 394[2mms[22m[39m
+ [32m✓[39m tests/int/bounded-map.int.spec.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 74[2mms[22m[39m
+ [32m✓[39m tests/int/rate-limit.int.spec.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/int/booking-fsm.int.spec.ts [2m([22m[2m45 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/int/payments-invariants.int.spec.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m tests/int/availability.int.spec.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m tests/int/error-shapes.int.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+ [32m✓[39m tests/int/bootstrap-token.int.spec.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m24 passed[39m[22m[90m (24)[39m
+[2m      Tests [22m [1m[32m259 passed[39m[22m[90m (259)[39m
+[2m   Start at [22m 13:32:50
+[2m   Duration [22m 216.93s[2m (transform 818ms, setup 153ms, import 51.31s, tests 161.74s, environment 2ms)[22m
+
+pre-push: all gates green
