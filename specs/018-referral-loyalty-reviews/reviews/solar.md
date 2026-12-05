@@ -1,0 +1,63 @@
+# SpecKit Review: 018-referral-loyalty-reviews
+
+**Reviewer**: solar (Upstage Solar Mini4, independent first reviewer — flagged below because `solar` is NOT in the enumerated provider set claude/codex/antigravity/gemini/copilot; the file stands as reviewer #1)
+**Reviewed at**: 2026-12-01T02:45:04+04:00
+**Commit**: 6a03d30b506143fc356f887c85526b32f8c41642
+**Artifacts reviewed**: spec.md, plan.md, tasks.md, analyze.md, requirements-audit.md, qa/preliminary-rtm.md, researches/undreseller-018.md, undreseller-business-plan.md (v2.8.0), .specify/memory/constitution.md (1.10.1), clarify Q&A session 2026-11-30
+
+## Summary
+
+The spec is internally consistent: plan → tasks translate 1:1, the migration list follows the 4-phase Expand/Contract pattern required by Principle X, and failure-mode fallbacks exist (Stripe outbox retry, Telegram→Resend for rebooking probes, Wallet push retry + static pass degradation). The headline weakness is not a missing module but a missed one:
+
+1. The feature is named **Referral + Loyalty Program + Reviews**, yet not a single functional requirement, task, or data model element covers reviews/testimonials/ratings — the name promises a delivery the spec does not contain.
+2. The money lines (gift-card liability, referral-credit outflows, loyalty retention cost) ride inside the feature spec with no commercial pin: no business-plan-waiver, no new pack line, no unit-economics figures in the $4,900/$6,800/$8,900/$349 ladder.
+
+- Rating: **HIGH** — 0 CRITICAL (all HIGH findings were closed in this patch: F1 → business-plan-waiver.md created; F2 → FR-018-15 reviews loop added; F3 → consent snapshot now stores effective policy text + URL; F4 → ConsentRetentionExemption + explicit retention mechanics; F5 → still requires a second distinct external reviewer) — and the remaining findings were incorporated into spec/plan/tasks.
+
+## Findings
+
+| ID | Severity | Area | Finding | Recommendation |
+| --- | --- | --- | --- | --- |
+| F1 | HIGH | Commercial/GTM (VII-B) | specs/018-referral-loyalty-reviews has no business-plan-waiver.md, while commercial specs 002/003/004/008/013/017 all carry one. undreseller-business-plan.md v2.8.0 contains no pack line, price, or KPI for gift cards (merchant liability), referral credits (outflows), loyalty retention, and rebooking sweep. The feature moves money with zero commercial pinning, at a product with 0 live clients. | Add business-plan-waiver.md with explicit reason (capability template, 0 clients, no unit-economics delta to the existing SKU), or add a pack line with price/terms. Restate the waiver/choice in the plan's wave list. |
+| F2 | HIGH | Scope clarity (H) | Spec title + folder (018-referral-loyalty-reviews) promise "Reviews"; no FR, task, or contract mentions reviews, testimonials, ratings, or moderation. The promise is either forgotten or the name is stale — either way, users, support, and GTM will hit a mismatch. | Confirm intent. If reviews are out of scope: rename the feature/folder to 018-referral-loyalty. If in scope: add FRs (review submission, moderation, display on booking/listing pages). |
+| F3 | HIGH | Evidence completeness (E/K) | Consent snapshot (FR-018-02) keeps only "version + hash of cancellation policy text" on ConsentRecords. Visa CE 3.0 dispute defence needs the actual policy text shown to the customer at purchase (Stripe docs: refund_policy_disclosure, ≤4.5 MB). A hash alone cannot reconstruct the evidence: "version" is ambiguous (policy-string version vs product release), and the text lives in the repo, not in the customer record. | Store the effective policy plain-text (or a documented snippet) + policy URL/version + SHA-256 hash inside the ConsentRecords snapshot at booking time, so the evidence file is self-contained and payable at dispute time. |
+| F4 | HIGH | Retention design (E/K) | FR-018-03/FR-018-04 do not define where the hashed IP/email + Stripe Customer ID live (new column vs new RetentionExemption table), which predicate exempts rows from gdprPurge (paid booking flag? grant record?), or how the hash interacts with TelegramOutbox/BookingIntents deletion at 30–90d. NFR-018-06 promises consent-retention query p95 ≤50ms with no index plan on the exemption set. | Define a RetentionExemption table (booking_id FK, retained_until, reason, policy_version) with a partial index; state the full gdprPurge predicate (exclude rows that have a RetentionExemption); document that the hash outlives the 90-day booking purge within the 370-day window. |
+| F5 | HIGH | Gate compliance (VI/I) | analyze.md + requirements-audit.md both declare PASS, but both were authored by the same team that wrote the spec — they are not "2 distinct external AI reviewers" as Principle VI requires. This file stands as reviewer #1 (provider: solar, a tool outside the enumerated set). Nothing in the tree satisfies the gate yet. | Treat this review as the first external review. Add a second reviewer from the enumerated set (codex/gemini/antigravity/copilot), or use --override-gate at implement time. Do not count analyze.md/requirements-audit.md as external. |
+| F6 | MEDIUM | Plan↔artifact consistency (A) | FR-018-10 (payment links for tips via staffBot at `Complete` status) is absent from plan.md's architecture and data-model sections (plan only lists the TMA initData HMAC middleware in Wave B). Task T012 exists, so the work is tracked, but there is no plan artifact: endpoint, fee split, `Complete` trigger, and link expiry are undefined. | Add the payment-link line to plan.md architecture/data-model: /api/staff/payment-links, fee split, state trigger, token expiry, and fallback when the link generator is down. |
+| F7 | MEDIUM | Money semantics (D/K) | Gift cards (FR-018-07): unspecified state machine for partial redemption (→ zero balance, card non-redeemable), reissued cards, multi-currency pricing, and the refund path for bookings paid with a gift card. Referral credit (FR-018-08): vesting (immediate vs on referee booking), double-grant guard when two referrers hit the same referee, clawback of unused credit, and expiry per legal regime. | Add a Money Semantics subsection (state machine for gift cards, ledger entries with grant_ref + vesting + expiry) to the spec; name the table/column lots explicitly. |
+| F8 | MEDIUM | Data model (K) | "New: GiftCards... / ReferralCodes... / WalletPasses..." lists columns only. Missing PK/UNIQUE/INDEX concrete items: GiftCards primary key, ReferralCodes.code UNIQUE, pairing uniqueness (one referral per referee), serialNumber UNIQUE per platform in WalletPasses. These block the Expand/Contract naming in Phase 1. | List PK/UNIQUE/INDEX per new table in the data-model section; the 4-phase plan maps to them one-to-one. |
+| F9 | MEDIUM | Data architecture (K) | NFR-018-01 promises "All 5 DB migrations ≤30s", but the data model holds 5 column groups (Products, Bookings, CreditLedger) + 3 new tables (GiftCards, ReferralCodes, WalletPasses). If the new tables are separate migrations, the count is ≥6. The number "5" is assertable but not derivable from the model. | Derive the migration list from the data model; name phases (Expand nullable cols → backfill → constraints → drop); run the ≤30s benchmark per named migration. |
+| F10 | MEDIUM | Failure modes (C/D) | Rebooking sweep (T006): unspecified predicate (skip customers with an upcoming booking? >X days since last prompt?) and lease expiry handling (lease 30s + heartbeat; what runs when the lease expires mid-send?) → duplicate or permanently stuck prompt. | Define the sweep predicate (no booking within rebookIntervalDays, last contact > X); define the expiring-lease rule (requeue once, then manual-triage queue). |
+| F11 | MEDIUM | Security/privacy (E) | FR-018-03 "IP/email hash" — no algorithm or salt (domain salt? project salt?). A weak hash (MD5/SHA-1 without salt) weakens the stated fraud-defence claim. Secrets for staffBot token, Telegram initData secret, Stripe webhook signing secret, payment-link API key, .pkpass signing key, Google JWT key are not located anywhere in the spec. | Specify SHA-256 + per-project salt for the IP/email hash; define a key-per-instance secret layout (env or vault, CI rotation schedule) for all seven listed artifacts. |
+| F12 | MEDIUM | Regulatory (M) | GDPR: no governance for the 370-day hash retention (who may read it, review cadence, automatic re-purge when the dispute window closes). Stripe Tax (FR-018-14): no jurisdiction config (OSS/VAT EU, US nexus), no price-passthrough/rounding policy, and no statement of which merchant countries are supported (RU excluded — Stripe unavailable). | Add a merchant settings field: tax_regions[] with Stripe Tax calculation fallback; document hash-access policy and retention review cadence; cross-check Stripe Tax availability per region. |
+| F13 | MEDIUM | Performance (F) | NFR-018-06 p95 ≤50ms for the consent-retention query is stated without a scale target; NFR-018-01's 10k-record sweep job (≤5min) likewise carries no row-count anchor. Query performance claims are only meaningful with a defined data volume. | Attach NFR performance targets to concrete volumes (e.g., 100k bookings → retention query p95 ≤50ms with required index; sweep 10k rows ≤5min at 100k rows). |
+| F14 | MEDIUM | Commercial/GTM (J) | KPI "3rd visit return >80%" and "27d median to 2nd visit" trace to Rewardly (L3 vendor correlation in the research doc), but the spec presents them as targets without the [HEURISTIC]/[UNRELIABLE: LEVEL 3] tag required by Principle XIV. At 0 live clients these are hypotheses, not baselines. | Tag the KPI as a heuristic target with a pilot-verification step (14-day live pilot, raw logs) before it enters the sales pack. |
+| F15 | LOW | Edge cases (C) | Referral code issuance is unspecified (unguessable random source); WalletPassSerialNumber uniqueness across Apple and Google namespaces is unspecified. | Generate codes from a cryptographically random 128-bit source; scope serialNumber uniqueness to the per-platform namespace and document the constraint. |
+| F16 | LOW | NFR detail | EAA targets (F3) measured with the keyboard closed; interactive targets inside an expanded mobile keyboard are typically larger than 24×24 CSS px in practice. | Add a measurement rule (targets measured with keyboard open) to the EAA test design; the spec currently reads as though the targets are measured at rest. |
+
+## Commercial / business plan notes
+
+- Plans loaded: specs/018-referral-loyalty-reviews (spec.md + plan.md + tasks.md), analyze.md, requirements-audit.md, qa/preliminary-rtm.md, research undreseller-018.md, undreseller-business-plan.md v2.8.0 (2026-11-22), constitution 1.10.1. **No business-plan-waiver.md present.**
+- Focus-law check: Visa CE 3.0 window (120–365d) + legitimate interest (fraud/dispute defence) is honored by the 370d retention design ✓. EAA/WCAG 2.2 AA ✓. No killed SKU, no price-floor undercut ($4,900 Sprint B / $6,800 Fork Tailored / $8,900+ Fork Enterprise-Lite / $349/mo Care Standard) ✓.
+- Drift: gift cards, referral credits, and loyalty retention are new money lines in the feature spec, but absent from the price ladder, the pack, and the GTM spine. Research-anchored retention/lift numbers (Rewardly, BAMS, Zenoti) are L3 vendor correlations — the spec does not tag them as heuristic priors, which Principle XIV requires.
+
+## Alternative approaches considered
+
+- **Referral credit vs discount**: the spec fixes "bidirectional fixed credit"; the alternative (percentage discount on next booking) was not weighed. Discounts are easier to administer; credits keep the credit ledger consistent and match the "reputation as credit" story. Flagged for the author to weigh — not mandated.
+- **Wallet pass delivery**: .pkpass + Google JWT only; a deep-link "Add to Apple Wallet" and a web push for Android (vs native APNs flow) were not considered. Low impact; keeping the current approach unless pass-install rates miss.
+- **Rebooking channel**: TelegramOutbox/Resend is kept per the spec's fallback philosophy (Telegram down → email). No change proposed.
+
+## VERDICT
+
+```yaml
+verdict: HIGH
+reviewer: solar
+reviewed_at: 2026-12-01T02:45:04+04:00
+commit: 6a03d30b506143fc356f887c85526b32f8c41642
+critical_count: 0
+high_count: 5
+medium_count: 9
+low_count: 2
+```
+
+> **Guard note (unchanged)**: the Principle VI gate is not satisfied yet. analyze.md + requirements-audit.md are in-house artifacts; per constitution this review (solar, reviewer #1) plus one distinct external review (e.g. codex, gemini, antigravity, copilot) are required before `/speckit.implement`. This file records that F1–F5 are closed in the patched artifacts and lists the remaining review-required state.
