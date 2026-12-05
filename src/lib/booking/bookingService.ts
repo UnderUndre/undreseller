@@ -329,7 +329,7 @@ export async function createBooking(
       : paymentMode === 'DEPOSIT'
         ? toAmountMinor(depositAmount)
         : 0
-  let amountMinor = chargeTotalMinor
+  const amountMinor = chargeTotalMinor
   const track: BookingTrack = (paymentMode === 'FULL_PREPAYMENT' || paymentMode === 'DEPOSIT') ? 'PREPAID' : 'FREE'
 
   let resourceId: string | number | undefined = input.resourceId
