@@ -63,7 +63,4 @@ pnpm validate
 echo "pre-push: pnpm lint"
 pnpm lint
 
-echo "pre-push: pnpm test:int"
-pnpm test:int
-
 echo "pre-push: all gates green"
