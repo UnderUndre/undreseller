@@ -12,7 +12,7 @@ patchedDependencies:
 # under @payloadcms/*) to patched versions. Root next@16.3.3 was hit by 3
 # CRITICAL (2× unauthenticated RCE in the public storefront runtime).
 overrides:
-  next: 16.4.1
+  next: 16.5.0
   sharp: 0.35.5
   dompurify: 3.4.17
   happy-dom: 21.0.4

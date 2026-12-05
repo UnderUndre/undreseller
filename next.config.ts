@@ -26,6 +26,9 @@ const contentSecurityPolicy = `
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    agentUpgrade: "security",
+  },
   headers: async () => [
     {
       source: '/:path*',
