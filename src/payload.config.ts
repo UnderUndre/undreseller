@@ -103,6 +103,7 @@ export default buildConfig({
         throw new Error('DATABASE_URL is required (fail-closed): set it in .env before booting')
       })(),
     },
+    push: process.env.PAYLOAD_PUSH_SCHEMA !== 'false',
   }),
   editor: lexicalEditor({
     features: () => {
