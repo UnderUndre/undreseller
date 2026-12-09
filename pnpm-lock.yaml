@@ -195,12 +195,15 @@ importers:
 
   .:
     dependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
       '@payloadcms/admin-bar':
         specifier: 3.93.0
         version: 3.93.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       '@payloadcms/db-postgres':
         specifier: 3.93.0
-        version: 3.93.0(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(supports-color@7.2.0)
+        version: 3.93.0(@electric-sql/pglite@0.6.3)(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(supports-color@7.2.0)
       '@payloadcms/email-nodemailer':
         specifier: 3.93.0
         version: 3.93.0(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))
@@ -300,6 +303,9 @@ importers:
       payload:
         specifier: 3.93.0
         version: 3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2)
+      pg:
+        specifier: ^8.20.0
+        version: 8.20.0
       prism-react-renderer:
         specifier: ^2.3.1
         version: 2.4.1(react@19.2.9)
@@ -352,6 +358,9 @@ importers:
       '@types/node':
         specifier: 22.19.9
         version: 22.19.9
+      '@types/pg':
+        specifier: ^8.20.0
+        version: 8.20.0
       '@types/react':
         specifier: 19.2.14
         version: 19.2.14
@@ -594,6 +603,9 @@ packages:
 
   '@drizzle-team/brocli@0.10.2':
     resolution: {integrity: sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w==}
+
+  '@electric-sql/pglite@0.6.3':
+    resolution: {integrity: sha512-iTCYXXUbH81ZxLZ2A79/pOSpVfPlP2lzxmWSCKTfvI6C6MoXuouHPl/PJwSPbvdq9YzJX+Vqp0SmsmykrUAYOQ==}
 
   '@eloqnt/config@0.1.1':
     resolution: {integrity: sha512-YRDigSaiJEzKDfzTth5kG+L/PKfB3mo8h7yNzpXExPfvQmcD05WoZT57PdhJE0jI+Vva6eb0OCU8hnHHgdME3g==}
@@ -6189,6 +6201,8 @@ snapshots:
 
   '@drizzle-team/brocli@0.10.2': {}
 
+  '@electric-sql/pglite@0.6.3': {}
+
   '@eloqnt/config@0.1.1': {}
 
   '@eloqnt/format-json@0.1.0':
@@ -7169,13 +7183,13 @@ snapshots:
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
 
-  '@payloadcms/db-postgres@3.93.0(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(supports-color@7.2.0)':
+  '@payloadcms/db-postgres@3.93.0(@electric-sql/pglite@0.6.3)(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(supports-color@7.2.0)':
     dependencies:
-      '@payloadcms/drizzle': 3.93.0(@types/pg@8.20.0)(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(pg@8.20.0)
+      '@payloadcms/drizzle': 3.93.0(@electric-sql/pglite@0.6.3)(@types/pg@8.20.0)(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(pg@8.20.0)
       '@types/pg': 8.20.0
       console-table-printer: 2.12.1
       drizzle-kit: 0.31.7(patch_hash=058cf1e7d2589bac1e533e054f4aebf5ced38d69693ed8444b16bafe7fc1e40c)(supports-color@7.2.0)
-      drizzle-orm: 0.45.2(@types/pg@8.20.0)(pg@8.20.0)
+      drizzle-orm: 0.45.2(@electric-sql/pglite@0.6.3)(@types/pg@8.20.0)(pg@8.20.0)
       payload: 3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2)
       pg: 8.20.0
       prompts: 2.4.2
@@ -7212,11 +7226,11 @@ snapshots:
       - sqlite3
       - supports-color
 
-  '@payloadcms/drizzle@3.93.0(@types/pg@8.20.0)(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(pg@8.20.0)':
+  '@payloadcms/drizzle@3.93.0(@electric-sql/pglite@0.6.3)(@types/pg@8.20.0)(payload@3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2))(pg@8.20.0)':
     dependencies:
       console-table-printer: 2.12.1
       dequal: 2.0.3
-      drizzle-orm: 0.45.2(@types/pg@8.20.0)(pg@8.20.0)
+      drizzle-orm: 0.45.2(@electric-sql/pglite@0.6.3)(@types/pg@8.20.0)(pg@8.20.0)
       payload: 3.93.0(graphql@16.15.0)(supports-color@7.2.0)(typescript@5.7.2)
       prompts: 2.4.2
       to-snake-case: 1.0.0
@@ -8848,8 +8862,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  drizzle-orm@0.45.2(@types/pg@8.20.0)(pg@8.20.0):
+  drizzle-orm@0.45.2(@electric-sql/pglite@0.6.3)(@types/pg@8.20.0)(pg@8.20.0):
     optionalDependencies:
+      '@electric-sql/pglite': 0.6.3
       '@types/pg': 8.20.0
       pg: 8.20.0
 

@@ -225,10 +225,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: 'SLOT_NOT_AVAILABLE', message: 'The requested time is not an available slot' }, { status: 422 })
       }
 
-      // 008 T812 (F-BE-02): deterministic SERVER-derived idempotency key —
-      // a repeat of the same (email, service, slot) is an idempotent re-book,
-      // anything else is a fresh booking. 014 (fix AG-F7.2): the basket seed is
-      // the sorted id list WITH duplicates preserved.
+      const channel =
+        body.channel === 'telegram' || body.channel === 'embed'
+          ? (body.channel as 'telegram' | 'embed')
+          : 'web'
+      const locale = body.locale === 'en' ? 'en' : 'ru'
+      const intakeResponses =
+        body.intakeResponses && typeof body.intakeResponses === 'object' && !Array.isArray(body.intakeResponses)
+          ? (body.intakeResponses as Record<string, unknown>)
+          : null
+      const messagingOptIn = body.messagingOptIn === true
+
       const serverIdempotencyKey = hashToken(
         `booking-idem:${customerEmail}:${compositeIdempotencySeed(bookingItemIds)}:${startIso}`,
       )
@@ -242,6 +249,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         customerEmail,
         customerNotes,
         idempotencyKey: serverIdempotencyKey,
+        clientIp: ip,
+        channel,
+        locale,
+        intakeResponses,
+        messagingOptIn,
       })
       const res = bookingResponse(result, 201)
       // Sliding window: every verified booking re-issues the cookie (F1).

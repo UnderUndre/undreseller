@@ -1,11 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 
 import type { ComputedSlotDTO, CompositeItemDTO } from '@/components/booking/types'
 import { BookingFormOTP } from '@/components/booking/BookingFormOTP'
+import { ConsentCheckbox } from '@/components/booking/ConsentCheckbox'
+import { IntakeForm } from '@/components/booking/IntakeForm'
 import { WaitlistJoinForm } from '@/components/booking/WaitlistJoinForm'
+import type { IntakeFieldDef } from '@/lib/booking/intakeValidation'
 
 /**
  * Client slot grid (spec 002 US7; two-phase trust gate per spec 007; i18n per
@@ -22,14 +25,17 @@ export function SlotGrid({
   serviceId,
   primaryService,
   availableAddOns = [],
+  intakeFormSchema = [],
   onBooked,
 }: {
   serviceId: string
   primaryService?: CompositeItemDTO
   availableAddOns?: CompositeItemDTO[]
+  intakeFormSchema?: IntakeFieldDef[]
   onBooked?: (result: { reservationId: string; accessToken: string; cancelToken: string }) => void
 }) {
   const t = useTranslations('booking')
+  const locale = useLocale()
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [slots, setSlots] = useState<ComputedSlotDTO[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -38,7 +44,10 @@ export function SlotGrid({
   const [customerPhone, setCustomerPhone] = useState('')
   const [customerEmail, setCustomerEmail] = useState('')
   const [customerNotes, setCustomerNotes] = useState('')
+  const [intakeResponses, setIntakeResponses] = useState<Record<string, string | number | boolean>>({})
+  const [messagingOptIn, setMessagingOptIn] = useState(false)
   const [honeypot, setHoneypot] = useState('')
+  const [isEmbedded, setIsEmbedded] = useState(false)
   const [otpPhase, setOtpPhase] = useState<
     { intentId: string; expiresAt: string; emailSent: boolean } | null
   >(null)
@@ -46,6 +55,14 @@ export function SlotGrid({
   const [conflict, setConflict] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    try {
+      setIsEmbedded(window.self !== window.top)
+    } catch {
+      setIsEmbedded(true)
+    }
+  }, [])
 
   const selectedItems = useMemo(
     () => availableAddOns.filter((a) => selectedAddOnIds.includes(a.productId)),
@@ -113,6 +130,10 @@ export function SlotGrid({
           customerPhone,
           customerEmail,
           customerNotes: customerNotes.trim() || undefined,
+          intakeResponses: Object.keys(intakeResponses).length > 0 ? intakeResponses : undefined,
+          messagingOptIn,
+          locale: locale === 'en' ? 'en' : 'ru',
+          channel: isEmbedded ? 'embed' : 'web',
           companyWebsite: honeypot,
         }),
       })
@@ -287,6 +308,27 @@ export function SlotGrid({
                   maxLength={2000}
                 />
               </div>
+              {intakeFormSchema.length > 0 ? (
+                <IntakeForm
+                  fields={intakeFormSchema}
+                  values={intakeResponses}
+                  onChange={setIntakeResponses}
+                />
+              ) : null}
+              <ConsentCheckbox
+                checked={messagingOptIn}
+                onChange={setMessagingOptIn}
+                label={
+                  locale === 'en'
+                    ? 'Send me rebooking reminders and review invitations'
+                    : 'Получать напоминания о повторном визите и приглашения оставить отзыв'
+                }
+                hint={
+                  locale === 'en'
+                    ? 'Optional. You can opt out anytime via unsubscribe link or /stop.'
+                    : 'Необязательно. Отписаться можно в любой момент по ссылке или командой /stop.'
+                }
+              />
               <input
                 name="companyWebsite"
                 aria-hidden="true"
@@ -301,10 +343,20 @@ export function SlotGrid({
                 data-testid="booking-submit"
                 disabled={submitting || !customerName || !customerPhone || !customerEmail}
                 onClick={() => void submit()}
-                className="rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
+                className="min-h-11 rounded bg-primary px-4 py-2 text-white disabled:opacity-50"
               >
                 {submitting ? t('booking') : t('confirmBooking')}
               </button>
+              {isEmbedded ? (
+                <a
+                  href={typeof window !== 'undefined' ? window.location.href : '#'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs underline text-neutral-600"
+                >
+                  Open booking page in a new tab
+                </a>
+              ) : null}
             </div>
           )}
         </>

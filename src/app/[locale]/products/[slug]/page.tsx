@@ -4,6 +4,8 @@ import { RenderBlocks } from '@/blocks/RenderBlocks'
 import { GridTileImage } from '@/components/Grid/tile'
 import { Gallery } from '@/components/product/Gallery'
 import { ProductDescription } from '@/components/product/ProductDescription'
+import { ProductReviews } from '@/components/product/ProductReviews'
+import { listPublishedReviews } from '@/lib/reviews/service'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { draftMode } from 'next/headers'
@@ -109,6 +111,15 @@ export default async function ProductPage({ params }: Args) {
   const relatedProducts =
     product.relatedProducts?.filter((relatedProduct) => typeof relatedProduct === 'object') ?? []
 
+  const reviewsEnabled = (product as unknown as { reviewsEnabled?: boolean }).reviewsEnabled === true
+  const reviewData = reviewsEnabled
+    ? await listPublishedReviews(await getPayload({ config: configPromise }), Number(product.id)).catch(() => ({
+        averageRating: null,
+        count: 0,
+        reviews: [],
+      }))
+    : null
+
   return (
     <React.Fragment>
       <script
@@ -143,6 +154,14 @@ export default async function ProductPage({ params }: Args) {
       </div>
 
       {product.layout?.length ? <RenderBlocks blocks={product.layout} /> : <></>}
+
+      {reviewData && reviewData.count > 0 ? (
+        <ProductReviews
+          averageRating={reviewData.averageRating}
+          count={reviewData.count}
+          reviews={reviewData.reviews}
+        />
+      ) : null}
 
       {relatedProducts.length ? (
         <div className="container">

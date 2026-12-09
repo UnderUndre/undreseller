@@ -52,6 +52,19 @@ export const AccountNav: React.FC<Props> = ({ className }) => {
             <Link href="/orders">Orders</Link>
           </Button>
         </li>
+
+        <li>
+          <Button asChild variant="link">
+            <Link
+              href="/account/referral"
+              className={clsx('text-muted-foreground hover:text-primary hover:no-underline', {
+                'text-primary': pathname.includes('/account/referral'),
+              })}
+            >
+              Referrals &amp; Gift Cards
+            </Link>
+          </Button>
+        </li>
       </ul>
 
       <hr className="w-full border-border" />

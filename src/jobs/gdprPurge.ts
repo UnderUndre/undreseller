@@ -81,13 +81,17 @@ export async function runGdprPurge(payload: Payload): Promise<GdprPurgeResult> {
              SET customer_name = 'Anonymized Client',
                  customer_phone = '••••••',
                  customer_notes = NULL,
+                 intake_responses = NULL,
                  ai_triage_json = NULL,
                  updated_at = now()
-             WHERE status = 'RELEASED'
-               AND updated_at < now() - interval '90 days'
+             WHERE (
+               (status = 'RELEASED' AND updated_at < now() - interval '90 days')
+               OR (visit_closed_at IS NOT NULL AND visit_closed_at < now() - interval '90 days')
+             )
                AND (
                  customer_name <> 'Anonymized Client'
                  OR customer_notes IS NOT NULL
+                 OR intake_responses IS NOT NULL
                  OR ai_triage_json IS NOT NULL
                )`,
   })

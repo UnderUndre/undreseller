@@ -246,6 +246,71 @@ export const SlotReservations: CollectionConfig = {
           'Composite basket snapshot at booking time [{productId,title,durationMin,priceInUSD,depositAmount,addOn}] (spec 014). NULL = legacy single-item row (read via itemId).',
       },
     },
+    // Spec 018 additions (nullable expand columns; NULL on historical rows)
+    {
+      name: 'consentSnapshotId',
+      type: 'number',
+      access: {
+        create: () => false,
+        update: () => false,
+      },
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'FK to booking_consent_snapshots (spec 018 FR-018-02)',
+      },
+    },
+    {
+      name: 'intakeResponses',
+      type: 'json',
+      access: {
+        create: () => false,
+        update: () => false,
+      },
+      admin: {
+        readOnly: true,
+        description: 'Customer intake form responses (spec 018 FR-018-12); nulled by gdprPurge at 90d',
+      },
+    },
+    {
+      name: 'rebookPromptSentAt',
+      type: 'date',
+      access: {
+        create: () => false,
+        update: () => false,
+      },
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'Last rebooking prompt timestamp (spec 018 FR-018-05)',
+      },
+    },
+    {
+      name: 'visitClosedAt',
+      type: 'date',
+      access: {
+        create: () => false,
+        update: () => false,
+      },
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'Materialised Completed Visit timestamp set by visitCloseSweep (spec 018 T009)',
+      },
+    },
+    {
+      name: 'reviewRequestSentAt',
+      type: 'date',
+      access: {
+        create: () => false,
+        update: () => false,
+      },
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description: 'Review request sent timestamp — max 1 per reservation (spec 018 FR-018-17)',
+      },
+    },
   ],
   timestamps: true,
 }

@@ -1,4 +1,4 @@
-﻿# snapshot-stage.ps1 — tag current commit as <stage>/<slug>/v<N>.
+# snapshot-stage.ps1 — tag current commit as <stage>/<slug>/v<N>.
 # Implements Principle VII (Artifact Versioning) of the constitution.
 #
 # Usage:

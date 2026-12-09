@@ -35,6 +35,13 @@ export const CreditLedger: CollectionConfig = {
     { name: 'sourceRef', type: 'text', required: true, admin: { description: 'booking:<intentId>:<pos> / order:<id>:<pos> / stripe:in_<id> / cron:expiry:<runId>:<client>:<grant>' } },
     { name: 'reason', type: 'text', required: true },
     { name: 'expiresAt', type: 'date' },
+    {
+      name: 'grantType',
+      type: 'select',
+      defaultValue: 'standard',
+      options: ['standard', 'referral'],
+      admin: { description: 'Visits-only grant classification (spec 018 FR-018-08)' },
+    },
   ],
   timestamps: true,
 }

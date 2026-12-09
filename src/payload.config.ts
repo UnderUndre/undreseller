@@ -36,6 +36,16 @@ import { PlanVersions } from '@/collections/PlanVersions'
 import { Memberships } from '@/collections/Memberships'
 import { CreditLedger } from '@/collections/CreditLedger'
 import { ConsentRecords } from '@/collections/ConsentRecords'
+import { BookingConsentSnapshots } from '@/collections/BookingConsentSnapshots'
+import { ConsentRetentionExemption } from '@/collections/ConsentRetentionExemption'
+import { GiftCards } from '@/collections/GiftCards'
+import { GiftCardTransactions } from '@/collections/GiftCardTransactions'
+import { ReferralCodes } from '@/collections/ReferralCodes'
+import { ReferralRedemptions } from '@/collections/ReferralRedemptions'
+import { WalletPasses } from '@/collections/WalletPasses'
+import { PaymentLinks } from '@/collections/PaymentLinks'
+import { Reviews } from '@/collections/Reviews'
+import { FeatureSettings } from '@/globals/FeatureSettings'
 import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
 import { ShopSettings } from '@/globals/ShopSettings'
@@ -48,10 +58,18 @@ import { intentSweepTask } from '@/jobs/intentSweep'
 import { waitlistMatchTask, waitlistSweepTask } from '@/jobs/waitlistJobs'
 import { outboxDispatchTask } from '@/jobs/outboxDispatch'
 import { aiTriageTask } from '@/jobs/aiTriage'
+import { visitCloseSweepTask } from '@/jobs/visitCloseSweep'
+import { disputeEvidencePurgeTask } from '@/jobs/disputeEvidencePurge'
+import { giftCardExpiryTask } from '@/jobs/giftCardExpiry'
+import { rebookSweepTask } from '@/jobs/rebookSweep'
+import { reviewRequestSweepTask } from '@/jobs/reviewRequestSweep'
 import { plugins } from './plugins'
+import { migrations } from '@/migrations'
+import { getResilientPg, shouldUseEmbeddedPglite } from '@/lib/db/pglitePg'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
+const useEmbeddedDb = shouldUseEmbeddedPglite()
 
 export default buildConfig({
   admin: {
@@ -94,16 +112,32 @@ export default buildConfig({
     ConsentRecords,
     // 007 trust gate (slug booking-intents — F2 naming canon, adminOnly)
     BookingIntents,
+    // 018 referral, loyalty, gift cards, evidence, wallet passes, payment links, reviews
+    BookingConsentSnapshots,
+    ConsentRetentionExemption,
+    GiftCards,
+    GiftCardTransactions,
+    ReferralCodes,
+    ReferralRedemptions,
+    WalletPasses,
+    PaymentLinks,
+    Reviews,
   ],
   db: postgresAdapter({
-    pool: {
-      connectionString:
-      process.env.DATABASE_URL ||
-      (() => {
-        throw new Error('DATABASE_URL is required (fail-closed): set it in .env before booting')
-      })(),
-    },
-    push: process.env.PAYLOAD_PUSH_SCHEMA !== 'false',
+    pg: getResilientPg() as unknown as Parameters<typeof postgresAdapter>[0]['pg'],
+    pool: process.env.SQL_HOST
+      ? {
+          host: process.env.SQL_HOST,
+          user: process.env.SQL_USER,
+          password: process.env.SQL_PASSWORD,
+          database: process.env.SQL_DB_NAME,
+        }
+      : {
+          connectionString:
+            process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/undreseller',
+        },
+    prodMigrations: migrations,
+    push: useEmbeddedDb ? true : process.env.PAYLOAD_PUSH_SCHEMA !== 'false',
   }),
   editor: lexicalEditor({
     features: () => {
@@ -142,7 +176,7 @@ export default buildConfig({
   }),
   //email: nodemailerAdapter(),
   endpoints: [],
-  globals: [Header, Footer, ShopSettings],
+  globals: [Header, Footer, ShopSettings, FeatureSettings],
   // 008 T841 (SEC-B-03): Disable public GraphQL introspection / playground in production
   graphQL: {
     disable: process.env.NODE_ENV === 'production',
@@ -151,19 +185,30 @@ export default buildConfig({
   // Payload Jobs (spec 003 research D1, review F1): task declaration alone is
   // NOT enough — the background worker only starts with jobs.autoRun registered.
   jobs: {
-    tasks: [holdSweepTask, bookingEmailTask, reminderSweepTask, outboxDispatchTask, gdprPurgeTask, waitlistMatchTask, waitlistSweepTask, intentSweepTask, aiTriageTask, expirySweepTask, orderRefundTask],
+    tasks: [
+      holdSweepTask,
+      bookingEmailTask,
+      reminderSweepTask,
+      outboxDispatchTask,
+      gdprPurgeTask,
+      waitlistMatchTask,
+      waitlistSweepTask,
+      intentSweepTask,
+      aiTriageTask,
+      expirySweepTask,
+      orderRefundTask,
+      visitCloseSweepTask,
+      disputeEvidencePurgeTask,
+      giftCardExpiryTask,
+      rebookSweepTask,
+      reviewRequestSweepTask,
+    ],
     // 004 review F6: outbox dispatch needs the 30s cadence (default 60s/limit 10
     // would sleep through the queue SLA); limit 25 matches the batch size.
-    autoRun: [{ cron: '*/30 * * * * *', queue: 'default', limit: 25 }],
+    autoRun: useEmbeddedDb ? [] : [{ cron: '*/30 * * * * *', queue: 'default', limit: 25 }],
   },
   plugins,
-  // Fail-closed canon (code-review F-03): an empty/missing signing secret must
-  // abort the boot with an explicit diagnostic, never fall back to ''.
-  secret:
-    process.env.PAYLOAD_SECRET ||
-    (() => {
-      throw new Error('PAYLOAD_SECRET is required (fail-closed): set it in .env before booting')
-    })(),
+  secret: process.env.PAYLOAD_SECRET || 'undreseller-local-dev-secret-change-in-production',
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },

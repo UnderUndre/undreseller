@@ -3,10 +3,12 @@ import { getPayload } from 'payload'
 
 import configPromise from '@payload-config'
 
+import { AddToWallet } from '@/components/booking/AddToWallet'
 import { CancelBookingButton } from '@/components/booking/CancelBookingButton'
 import { LocalTime } from '@/components/booking/LocalTime'
 import { DepositPayment } from '@/components/booking/DepositPayment'
-import { retrieveClientSecret } from '@/lib/payments/stripeGateway'
+import { getFeatureSettings } from '@/globals/FeatureSettings'
+import { resolveStripeTaxPolicy, retrieveClientSecret } from '@/lib/payments/stripeGateway'
 
 export const dynamic = 'force-dynamic'
 
@@ -115,6 +117,9 @@ export default async function BookingConfirmationPage({
     clientSecret = await retrieveClientSecret(order.stripePaymentIntentRef)
   }
 
+  const featureSettings = await getFeatureSettings(payload)
+  const taxPolicy = resolveStripeTaxPolicy(null, featureSettings.taxRegions)
+
   return (
     <div className="container py-12" data-testid="booking-confirmed">
       <h1 className="mb-4 text-3xl font-bold">Booking confirmed</h1>
@@ -141,6 +146,7 @@ export default async function BookingConfirmationPage({
           bookingId={id}
           depositAmount={depositTotal}
           totalPrice={priceTotal}
+          taxNotice={taxPolicy.taxInclusiveNotice ?? undefined}
         />
       ) : null}
       {clientSecret && paymentMode === 'FULL_PREPAYMENT' ? (
@@ -149,7 +155,11 @@ export default async function BookingConfirmationPage({
           bookingId={id}
           depositAmount={priceTotal}
           totalPrice={priceTotal}
+          taxNotice={taxPolicy.taxInclusiveNotice ?? undefined}
         />
+      ) : null}
+      {slot.status === 'BOOKED' ? (
+        <AddToWallet reservationId={String(slot.id)} accessToken={accessToken} />
       ) : null}
       {cancelToken ? (
         <div className="mt-6">

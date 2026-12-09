@@ -1,6 +1,7 @@
 import type { PayloadRequest } from 'payload'
 
 import { applyGatewayEvent } from '@/lib/booking/bookingService'
+import { fulfillGiftCardPurchase, readGiftCardPurchaseMetadata } from '@/lib/giftCards/purchase'
 import { fulfillPackagePurchase, readPackageMetadata } from '@/lib/memberships/packageFulfillment'
 import { canonicalPaymentIntentId } from '@/lib/payments/paymentIntent'
 
@@ -69,6 +70,7 @@ async function handleEvent({ event, req }: WebhookEventArgs): Promise<void> {
         eventType: 'payment_intent.succeeded',
         amountMinor: typeof obj.amount === 'number' ? obj.amount : undefined,
         currency: typeof obj.currency === 'string' ? obj.currency : undefined,
+        stripeCustomerId: typeof obj.customer === 'string' ? obj.customer : null,
         admittedAt,
       })
       return
@@ -117,6 +119,12 @@ async function handleEvent({ event, req }: WebhookEventArgs): Promise<void> {
         )
         return
       }
+      const gcMeta = readGiftCardPurchaseMetadata(obj)
+      if (gcMeta && obj.payment_status === 'paid') {
+        const pi = canonicalPaymentIntentId(obj.payment_intent) ?? String(obj.id ?? eventId)
+        await fulfillGiftCardPurchase(req.payload, gcMeta, pi)
+        return
+      }
       // Template parity: route a paid session to the same fulfillment path.
       if (obj.payment_status === 'paid') {
         const pi = canonicalPaymentIntentId(obj.payment_intent)
@@ -128,6 +136,7 @@ async function handleEvent({ event, req }: WebhookEventArgs): Promise<void> {
           eventType: 'payment_intent.succeeded',
           amountMinor: typeof obj.amount_total === 'number' ? obj.amount_total : undefined,
           currency: typeof obj.currency === 'string' ? obj.currency : undefined,
+          stripeCustomerId: typeof obj.customer === 'string' ? obj.customer : null,
           admittedAt,
         })
       }

@@ -6,6 +6,7 @@ import * as migration_20261118_000001_local_ai_triage from './20261118_000001_lo
 import * as migration_20261118_000002_composite_booking from './20261118_000002_composite_booking';
 import * as migration_20261122_000002_memberships_schema from './20261122_000002_memberships_schema';
 import * as migration_20261122_000003_memberships from './20261122_000003_memberships';
+import * as migration_20261209_000001_018_expand from './20261209_000001_018_expand';
 
 export const migrations = [
   {
@@ -47,5 +48,10 @@ export const migrations = [
     up: migration_20261122_000003_memberships.up,
     down: migration_20261122_000003_memberships.down,
     name: '20261122_000003_memberships',
+  },
+  {
+    up: migration_20261209_000001_018_expand.up,
+    down: migration_20261209_000001_018_expand.down,
+    name: '20261209_000001_018_expand',
   },
 ];

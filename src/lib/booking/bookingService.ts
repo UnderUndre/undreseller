@@ -34,6 +34,10 @@ import {
   type CompositeProductRow,
   type CompositeSnapshotItem,
 } from '@/lib/booking/compositeService'
+import { writeBookingConsentSnapshot, type BookingChannel } from '@/lib/booking/consentSnapshot'
+import { sanitizeIntakeResponses } from '@/lib/booking/intakeValidation'
+import { updateUserMessagingConsentByEmail } from '@/lib/consent/messaging'
+import { finalizeDisputeEvidenceOnPayment, stageDisputeEvidence } from '@/lib/payments/disputeEvidence'
 
 /**
  * Booking domain service (spec 002-booking-domain US5/US6, research D4;
@@ -72,6 +76,12 @@ export interface CreateBookingInput {
   customerNotes?: string | null
   idempotencyKey?: string
   now?: Date
+  /** Spec 018 FR-018-02/03/10/12: channel, locale, client IP, intake answers, messaging opt-in. */
+  clientIp?: string | null
+  channel?: BookingChannel
+  locale?: string
+  intakeResponses?: Record<string, unknown> | null
+  messagingOptIn?: boolean
   /**
    * Gateway seam for tests (spec 003 research D4). NEVER part of the public API
    * contract: `paymentMode` is read strictly from the Product server-side —
@@ -280,6 +290,17 @@ export async function createBooking(
   if (typeof durationMin !== 'number' || (!composite && durationMin < 5)) {
     throw new BookingError('SERVICE_NOT_BOOKABLE', 422, 'Service is missing durationMin')
   }
+  const intakeCheck = sanitizeIntakeResponses(product.intakeFormSchema, input.intakeResponses)
+  if (!intakeCheck.ok) {
+    throw new BookingError('INTAKE_VALIDATION_FAILED', 422, intakeCheck.error)
+  }
+  const sanitizedIntake = intakeCheck.data
+  const cancellationCutoffHours =
+    typeof product.cancellationCutoffHours === 'number'
+      ? product.cancellationCutoffHours
+      : typeof product.cancellation_cutoff_hours === 'number'
+        ? (product.cancellation_cutoff_hours as number)
+        : 3
   const bufferBeforeMin = composite ? composite.bufferBeforeMin : ((product.bufferBeforeMin as number) ?? 0)
   const bufferAfterMin = composite ? composite.bufferAfterMin : ((product.bufferAfterMin as number) ?? 0)
   const end = new Date(start.getTime() + durationMin * 60_000)
@@ -408,7 +429,7 @@ export async function createBooking(
           (order_id, resource_id, item_id, start_time, end_time, total_duration_min,
            status, schedule_version, hold_expires_at, hold_frozen_at,
            buffer_before_min, buffer_after_min,
-           customer_name, customer_phone, customer_notes, ai_triage_status,
+           customer_name, customer_phone, customer_notes, intake_responses, ai_triage_status,
            idempotency_key, cancel_token_hash, reschedule_token_hash,
            items_json,
            created_at, updated_at)
@@ -416,7 +437,8 @@ export async function createBooking(
           (${orderId}, ${resourceId}, ${composite ? composite.primaryItemId : input.productId}, ${start.toISOString()}, ${end.toISOString()},
            ${durationMin}, ${dbStatus}, 1, ${holdExpiresAt ? holdExpiresAt.toISOString() : null}, null,
            ${bufferBeforeMin}, ${bufferAfterMin},
-           ${input.customerName}, ${input.customerPhone}, ${normalizedNotes}, 'skipped',
+           ${input.customerName}, ${input.customerPhone}, ${normalizedNotes},
+           ${sanitizedIntake ? JSON.stringify(sanitizedIntake) : null}::jsonb, 'skipped',
            ${effectiveIdempotencyKey ?? null},
            ${cancelTokenHash}, ${rescheduleTokenHash},
            ${itemsSnapshot ? JSON.stringify(itemsSnapshot) : null}::jsonb,
@@ -424,6 +446,29 @@ export async function createBooking(
         RETURNING id, schedule_version`)
 
       const row = reservation.rows[0] as { id: number; schedule_version: number }
+
+      // Spec 018 FR-018-02: immutable cancellation-policy consent snapshot in
+      // the SAME transaction as the reservation write.
+      const snapshot = await writeBookingConsentSnapshot(trx, {
+        reservationId: Number(row.id),
+        cancellationCutoffHours,
+        channel: input.channel,
+        locale: input.locale,
+        paymentMode,
+        acceptedAt: now,
+      })
+
+      // Spec 018 FR-018-03: stage salted IP & email hashes at booking creation
+      // time (client IP is unavailable later inside Stripe webhook requests).
+      if (input.customerEmail || input.clientIp) {
+        await stageDisputeEvidence(trx, {
+          reservationId: Number(row.id),
+          customerEmail: input.customerEmail ?? null,
+          clientIp: input.clientIp ?? null,
+          policyVersion: snapshot.policyVersion,
+          now,
+        })
+      }
 
       // 014 T1433 (fix AG-F7): itemsCount in the audit metadata — counts only,
       // never the basket composition (plan STRIDE Repudiation/Privacy).
@@ -533,12 +578,16 @@ export async function createBooking(
       }
     }
 
+    // Spec 018 T010: record explicit opt-in messaging consent if checked at booking.
+    if (input.messagingOptIn === true && input.customerEmail) {
+      await updateUserMessagingConsentByEmail(payload, input.customerEmail, {
+        type: 'opt_in',
+        channel: 'email',
+      }).catch(() => undefined)
+    }
+
     // PREPAID: PaymentIntent is created strictly AFTER the booking commit
-    // (research D4) — no orphan payment without a reservation. On PI failure the
-    // slot is released IMMEDIATELY (review F-PI: never marinate 15 min), and the
-    // caller gets a 502 PAYMENT_INIT_FAILED. 016: full credit coverage leaves
-    // nothing to charge (NONE-equivalent, AG-F2 canon) — skip the intent.
-    // T034: skip PaymentIntent when creditCovered (finalAmountMinor === 0)
+    // (research D4) — no orphan payment without a reservation.
     if (finalAmountMinor > 0 && (finalPaymentMode === 'FULL_PREPAYMENT' || finalPaymentMode === 'DEPOSIT')) {
       const gateway = input.gateway ?? stripeGateway
       try {
@@ -546,12 +595,23 @@ export async function createBooking(
           amountMinor: finalAmountMinor,
           currency: 'USD',
           bookingId: result.reservationId,
+          customerEmail: input.customerEmail,
+          customerName: input.customerName,
         })
         await payload.db.execute({
           drizzle: db.drizzle,
           sql: sql`UPDATE orders SET stripe_payment_intent_ref = ${intent.id}, updated_at = now()
                    WHERE id = ${result.orderId}`,
         })
+        if (intent.stripeCustomerId) {
+          await payload.db.execute({
+            drizzle: db.drizzle,
+            sql: sql`UPDATE consent_retention_exemptions
+                     SET stripe_customer_id = COALESCE(stripe_customer_id, ${intent.stripeCustomerId}),
+                         updated_at = now()
+                     WHERE reservation_id = ${result.reservationId}`,
+          }).catch(() => undefined)
+        }
         result.paymentIntentId = intent.id
         result.clientSecret = intent.clientSecret
       } catch (piErr: unknown) {
@@ -953,6 +1013,7 @@ export interface GatewayEventInput {
   chargeAmountMinor?: number
   providerStatus?: string
   currency?: string
+  stripeCustomerId?: string | null
   admittedAt: Date
   now?: Date
 }
@@ -1031,7 +1092,7 @@ export async function applyGatewayEvent(
     }
 
     const rows = await trx.execute(sql`
-      SELECT o.id AS order_id, o.amount, o.currency, o.status AS order_status,
+      SELECT o.id AS order_id, o.amount, o.currency, o.status AS order_status, o.customer_email,
              sr.id AS reservation_id, sr.status AS res_status, sr.schedule_version,
              sr.resource_id, sr.item_id, sr.start_time, sr.end_time, sr.settlement_json,
              sr.buffer_before_min, sr.buffer_after_min
@@ -1045,6 +1106,7 @@ export async function applyGatewayEvent(
           amount: number
           currency: string
           order_status: string
+          customer_email: string | null
           reservation_id: number
           res_status: string
           schedule_version: number
@@ -1223,6 +1285,12 @@ export async function applyGatewayEvent(
             await trx.execute(
               sql`UPDATE orders SET status = 'completed', updated_at = now() WHERE id = ${row.order_id}`,
             )
+            await finalizeDisputeEvidenceOnPayment(trx, {
+              reservationId: Number(row.reservation_id),
+              stripeCustomerId: input.stripeCustomerId ?? null,
+              customerEmail: row.customer_email,
+              paidAt: now,
+            })
             await ledger('PROCESSED')
             await audit(trx, 'payment.confirmed', 'BOOKING', String(row.reservation_id), { providerRef: input.providerRef })
             return { deduped: false, outcome: 'confirmed' as const }
@@ -1305,6 +1373,12 @@ export async function applyGatewayEvent(
             WHERE id = ${row.order_id} AND status IN ('processing', 'cancelled')
             RETURNING id`)
           if ((completed.rows?.length ?? 0) === 0) throw new Error('GATEWAY_CAS_RETRY')
+          await finalizeDisputeEvidenceOnPayment(trx, {
+            reservationId: Number(row.reservation_id),
+            stripeCustomerId: input.stripeCustomerId ?? null,
+            customerEmail: row.customer_email,
+            paidAt: now,
+          })
           await ledger('PROCESSED', {
             restoreGeneration: reconsume.generation,
             reconsumed: reconsume.reconsumed,

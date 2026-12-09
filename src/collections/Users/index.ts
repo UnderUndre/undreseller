@@ -102,6 +102,20 @@ export const Users: CollectionConfig = {
       },
     },
     {
+      name: 'messagingConsent',
+      type: 'select',
+      defaultValue: 'none',
+      options: [
+        { label: 'None', value: 'none' },
+        { label: 'Email', value: 'email' },
+        { label: 'Telegram', value: 'telegram' },
+        { label: 'Both', value: 'both' },
+      ],
+      admin: {
+        description: 'Explicit opt-in marketing/rebooking/review messaging consent (spec 018 T010)',
+      },
+    },
+    {
       name: 'addresses',
       type: 'join',
       collection: 'addresses',

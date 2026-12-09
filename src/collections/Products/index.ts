@@ -3,6 +3,8 @@ import { Content } from '@/blocks/Content/config'
 import { MediaBlock } from '@/blocks/MediaBlock/config'
 import { slugField } from 'payload'
 import { generatePreviewPath } from '@/utilities/generatePreviewPath'
+import { adminOnlyFieldAccess } from '@/access/adminOnlyFieldAccess'
+import { validateIntakeFormSchema } from '@/lib/booking/intakeValidation'
 import { CollectionOverride } from '@payloadcms/plugin-ecommerce/types'
 import {
   MetaDescriptionField,
@@ -289,6 +291,40 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
                 condition: ({ bookable }) => bookable === true,
                 description:
                   'Free-cancellation boundary in hours before start; strictly exclusive: now < start - cutoff auto-refunds (spec 003 FR-304)',
+              },
+            },
+            {
+              name: 'rebookIntervalDays',
+              type: 'number',
+              min: 0,
+              max: 365,
+              admin: {
+                condition: ({ bookable }) => bookable === true,
+                description:
+                  'Days after Completed Visit to send rebooking prompt (null or 0 = disabled; spec 018 FR-018-05)',
+              },
+            },
+            {
+              name: 'intakeFormSchema',
+              type: 'json',
+              access: {
+                create: adminOnlyFieldAccess,
+                update: adminOnlyFieldAccess,
+              },
+              validate: validateIntakeFormSchema,
+              admin: {
+                condition: ({ bookable }) => bookable === true,
+                description:
+                  'OWNER-only intake form JSON field list (max 20 fields, types: text|textarea|select|checkbox|number|date; spec 018 FR-018-12)',
+              },
+            },
+            {
+              name: 'reviewsEnabled',
+              type: 'checkbox',
+              defaultValue: false,
+              admin: {
+                condition: ({ bookable }) => bookable === true,
+                description: 'Enable post-visit verified reviews for this service (spec 018 FR-018-17)',
               },
             },
           ],

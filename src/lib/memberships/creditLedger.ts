@@ -36,6 +36,8 @@ export interface GrantCreditsInput {
   sourceRef: string
   reason: string
   expiresAt?: Date | null
+  /** Spec 018 FR-018-08: distinguishes referral visit-credit grants from standard membership grants. */
+  grantType?: 'standard' | 'referral'
 }
 
 export interface ConsumeCreditsInput {
@@ -103,11 +105,12 @@ export async function grantCredits(
   const run = async (tx: LedgerTrx): Promise<{ grantId: number }> => {
     await tx.execute(sql`
       SELECT pg_advisory_xact_lock(hashtext('membership:' || ${input.clientId}))`)
+    const grantType = input.grantType ?? 'standard'
     const res = await tx.execute(sql`
       INSERT INTO credit_ledger
-        (client_id, membership_id, plan_version_id, type, amount, grant_ref_id, source_ref, reason, expires_at, created_at, updated_at)
+        (client_id, membership_id, plan_version_id, type, grant_type, amount, grant_ref_id, source_ref, reason, expires_at, created_at, updated_at)
       VALUES (${input.clientId}, ${input.membershipId ?? null}, ${input.planVersionId ?? null}, 'grant',
-              ${input.creditsCount}, null, ${input.sourceRef}, ${input.reason},
+              ${grantType}, ${input.creditsCount}, null, ${input.sourceRef}, ${input.reason},
               ${input.expiresAt ? input.expiresAt.toISOString() : null}, now(), now())
       ON CONFLICT (client_id, source_ref, type) DO NOTHING
       RETURNING id`)

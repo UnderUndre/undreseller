@@ -161,3 +161,35 @@ export async function handleStaffCallback(
 
   return { status: 'invalid-state' }
 }
+
+/**
+ * Formats a staff-issued tip/add-on payment link for Telegram delivery (spec 018 FR-018-10).
+ */
+export function formatPaymentLinkMessage(input: {
+  orderId: number
+  kind: 'tip' | 'add_on'
+  amountMinor: number
+  currency: string
+  url: string
+}): string {
+  const label = input.kind === 'tip' ? 'Tip' : 'Add-on'
+  const formatted = `${(input.amountMinor / 100).toFixed(2)} ${input.currency.toUpperCase()}`
+  return `💳 ${label} payment link for booking #${input.orderId} (${formatted}):\n${input.url}\n(Expires in 24 hours)`
+}
+
+/** Enqueue a payment link message via the Telegram outbox (non-blocking). */
+export async function enqueueStaffPaymentLinkNotification(
+  payload: Payload,
+  chatId: string,
+  input: { orderId: number; kind: 'tip' | 'add_on'; amountMinor: number; currency: string; url: string },
+): Promise<void> {
+  await enqueue(payload, {
+    bot: 'client',
+    actionType: 'sendMessage',
+    toChatId: chatId,
+    text: formatPaymentLinkMessage(input),
+    priority: 40,
+    aggregateType: 'ORDER',
+    aggregateId: String(input.orderId),
+  })
+}

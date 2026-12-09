@@ -5,6 +5,7 @@ import configPromise from '@payload-config'
 
 import { SlotGrid } from '@/components/booking/SlotGrid'
 import type { CompositeItemDTO } from '@/components/booking/types'
+import type { IntakeFieldDef } from '@/lib/booking/intakeValidation'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,7 +69,12 @@ export default async function BookServicePage({ params }: { params: Promise<{ sl
       {typeof primary.durationMin === 'number' && (
         <p className="mb-4 text-neutral-500">Duration: {primary.durationMin} min</p>
       )}
-      <SlotGrid serviceId={String(primary.id)} primaryService={primaryService} availableAddOns={availableAddOns} />
+      <SlotGrid
+        serviceId={String(primary.id)}
+        primaryService={primaryService}
+        availableAddOns={availableAddOns}
+        intakeFormSchema={Array.isArray(primary.intakeFormSchema) ? (primary.intakeFormSchema as IntakeFieldDef[]) : []}
+      />
     </div>
   )
 }

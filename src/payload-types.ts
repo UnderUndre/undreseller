@@ -105,6 +105,15 @@ export interface Config {
     'credit-ledger': CreditLedger;
     'consent-records': ConsentRecord;
     'booking-intents': BookingIntent;
+    'booking-consent-snapshots': BookingConsentSnapshot;
+    'consent-retention-exemptions': ConsentRetentionExemption;
+    'gift-cards': GiftCard;
+    'gift-card-transactions': GiftCardTransaction;
+    'referral-codes': ReferralCode;
+    'referral-redemptions': ReferralRedemption;
+    'wallet-passes': WalletPass;
+    'payment-links': PaymentLink;
+    reviews: Review;
     forms: Form;
     'form-submissions': FormSubmission;
     addresses: Address;
@@ -157,6 +166,15 @@ export interface Config {
     'credit-ledger': CreditLedgerSelect<false> | CreditLedgerSelect<true>;
     'consent-records': ConsentRecordsSelect<false> | ConsentRecordsSelect<true>;
     'booking-intents': BookingIntentsSelect<false> | BookingIntentsSelect<true>;
+    'booking-consent-snapshots': BookingConsentSnapshotsSelect<false> | BookingConsentSnapshotsSelect<true>;
+    'consent-retention-exemptions': ConsentRetentionExemptionsSelect<false> | ConsentRetentionExemptionsSelect<true>;
+    'gift-cards': GiftCardsSelect<false> | GiftCardsSelect<true>;
+    'gift-card-transactions': GiftCardTransactionsSelect<false> | GiftCardTransactionsSelect<true>;
+    'referral-codes': ReferralCodesSelect<false> | ReferralCodesSelect<true>;
+    'referral-redemptions': ReferralRedemptionsSelect<false> | ReferralRedemptionsSelect<true>;
+    'wallet-passes': WalletPassesSelect<false> | WalletPassesSelect<true>;
+    'payment-links': PaymentLinksSelect<false> | PaymentLinksSelect<true>;
+    reviews: ReviewsSelect<false> | ReviewsSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     addresses: AddressesSelect<false> | AddressesSelect<true>;
@@ -181,12 +199,14 @@ export interface Config {
     header: Header;
     footer: Footer;
     'shop-settings': ShopSetting;
+    'feature-settings': FeatureSetting;
     'payload-jobs-stats': PayloadJobsStat;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
     'shop-settings': ShopSettingsSelect<false> | ShopSettingsSelect<true>;
+    'feature-settings': FeatureSettingsSelect<false> | FeatureSettingsSelect<true>;
     'payload-jobs-stats': PayloadJobsStatsSelect<false> | PayloadJobsStatsSelect<true>;
   };
   locale: null;
@@ -207,6 +227,11 @@ export interface Config {
       'ai-triage': TaskAiTriage;
       'expiry-sweep': TaskExpirySweep;
       'order-refund': TaskOrderRefund;
+      'visit-close-sweep': TaskVisitCloseSweep;
+      'dispute-evidence-purge': TaskDisputeEvidencePurge;
+      'gift-card-expiry': TaskGiftCardExpiry;
+      'rebook-sweep': TaskRebookSweep;
+      'review-request-sweep': TaskReviewRequestSweep;
       inline: {
         input: unknown;
         output: unknown;
@@ -267,6 +292,10 @@ export interface User {
     hasNextPage?: boolean;
     totalDocs?: number;
   };
+  /**
+   * Explicit opt-in marketing/rebooking/review messaging consent (spec 018 T010)
+   */
+  messagingConsent?: ('none' | 'email' | 'telegram' | 'both') | null;
   addresses?: {
     docs?: (number | Address)[];
     hasNextPage?: boolean;
@@ -420,6 +449,26 @@ export interface Product {
    * Free-cancellation boundary in hours before start; strictly exclusive: now < start - cutoff auto-refunds (spec 003 FR-304)
    */
   cancellationCutoffHours?: number | null;
+  /**
+   * Days after Completed Visit to send rebooking prompt (null or 0 = disabled; spec 018 FR-018-05)
+   */
+  rebookIntervalDays?: number | null;
+  /**
+   * OWNER-only intake form JSON field list (max 20 fields, types: text|textarea|select|checkbox|number|date; spec 018 FR-018-12)
+   */
+  intakeFormSchema?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Enable post-visit verified reviews for this service (spec 018 FR-018-17)
+   */
+  reviewsEnabled?: boolean | null;
   meta?: {
     title?: string | null;
     /**
@@ -1234,6 +1283,34 @@ export interface SlotReservation {
     | number
     | boolean
     | null;
+  /**
+   * FK to booking_consent_snapshots (spec 018 FR-018-02)
+   */
+  consentSnapshotId?: number | null;
+  /**
+   * Customer intake form responses (spec 018 FR-018-12); nulled by gdprPurge at 90d
+   */
+  intakeResponses?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  /**
+   * Last rebooking prompt timestamp (spec 018 FR-018-05)
+   */
+  rebookPromptSentAt?: string | null;
+  /**
+   * Materialised Completed Visit timestamp set by visitCloseSweep (spec 018 T009)
+   */
+  visitClosedAt?: string | null;
+  /**
+   * Review request sent timestamp — max 1 per reservation (spec 018 FR-018-17)
+   */
+  reviewRequestSentAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1604,6 +1681,10 @@ export interface CreditLedger {
   sourceRef: string;
   reason: string;
   expiresAt?: string | null;
+  /**
+   * Visits-only grant classification (spec 018 FR-018-08)
+   */
+  grantType?: ('standard' | 'referral') | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1649,6 +1730,179 @@ export interface BookingIntent {
     | number
     | boolean
     | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "booking-consent-snapshots".
+ */
+export interface BookingConsentSnapshot {
+  id: number;
+  reservation: number | SlotReservation;
+  policyVersion: string;
+  /**
+   * SHA-256 hex digest of policyText
+   */
+  policyHash: string;
+  policyText: string;
+  policyUrl: string;
+  acceptedAt: string;
+  channel: 'web' | 'telegram' | 'embed';
+  locale: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "consent-retention-exemptions".
+ */
+export interface ConsentRetentionExemption {
+  id: number;
+  reservation: number | SlotReservation;
+  /**
+   * Stripe Customer ID (nulled by disputeEvidencePurge)
+   */
+  stripeCustomerId?: string | null;
+  /**
+   * Salted SHA-256 of client IP at booking creation (nulled on purge)
+   */
+  ipHash?: string | null;
+  /**
+   * Salted SHA-256 of normalized lowercase email (nulled on purge)
+   */
+  emailHash?: string | null;
+  /**
+   * Finalized to paidAt + 370 days on payment success
+   */
+  retainedUntilTs: string;
+  reason: 'visa_ce3_0' | 'legal';
+  policyVersion: string;
+  disputeOpenedAt?: string | null;
+  /**
+   * Open disputes hold purge until disputeClosedAt + 370d
+   */
+  disputeClosedAt?: string | null;
+  purgedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gift-cards".
+ */
+export interface GiftCard {
+  id: number;
+  codeHash: string;
+  amountMinor: number;
+  currency: string;
+  balanceMinor: number;
+  holderUser?: (number | null) | User;
+  recipientEmailHash?: string | null;
+  expiryTs: string;
+  transferable?: boolean | null;
+  status: 'ISSUED' | 'ACTIVE' | 'REDEEMED' | 'EXPIRED' | 'CLAWBACK';
+  origin: 'purchased' | 'compensation' | 'referral';
+  issuedByOrder?: (number | null) | Order;
+  createdTs: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gift-card-transactions".
+ */
+export interface GiftCardTransaction {
+  id: number;
+  giftCard: number | GiftCard;
+  type: 'issue' | 'redeem' | 'refund' | 'clawback' | 'expire';
+  amountMinor: number;
+  sourceRef: string;
+  reservation?: (number | null) | SlotReservation;
+  reason: string;
+  createdTs: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "referral-codes".
+ */
+export interface ReferralCode {
+  id: number;
+  code: string;
+  referrerUser: number | User;
+  status: 'ASSIGNED' | 'USED' | 'EXPIRED';
+  expiresAt?: string | null;
+  createdTs: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "referral-redemptions".
+ */
+export interface ReferralRedemption {
+  id: number;
+  code: number | ReferralCode;
+  referrerUser: number | User;
+  refereeUser: number | User;
+  refereeEmailHash: string;
+  vestingReservation?: (number | null) | SlotReservation;
+  status: 'PAIRED' | 'VESTED' | 'CANCELLED';
+  pairedAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wallet-passes".
+ */
+export interface WalletPass {
+  id: number;
+  reservation: number | SlotReservation;
+  platform: 'apple' | 'google';
+  serialNumber: string;
+  authTokenHash: string;
+  deviceLibraryIdentifier?: string | null;
+  pushToken?: string | null;
+  status: 'ACTIVE' | 'DEGRADED_STATIC' | 'REVOKED';
+  lastUpdatedTs?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payment-links".
+ */
+export interface PaymentLink {
+  id: number;
+  order: number | Order;
+  kind: 'tip' | 'add_on';
+  amountMinor: number;
+  currency: string;
+  stripePaymentLinkId: string;
+  url: string;
+  status: 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
+  createdByUser?: (number | null) | User;
+  expiresAt: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "reviews".
+ */
+export interface Review {
+  id: number;
+  reservation: number | SlotReservation;
+  product: number | Product;
+  authorUser: number | User;
+  rating: number;
+  text?: string | null;
+  status: 'PENDING' | 'PUBLISHED' | 'REJECTED';
+  moderationNote?: string | null;
+  publishedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -1750,7 +2004,12 @@ export interface PayloadJob {
           | 'intent-sweep'
           | 'ai-triage'
           | 'expiry-sweep'
-          | 'order-refund';
+          | 'order-refund'
+          | 'visit-close-sweep'
+          | 'dispute-evidence-purge'
+          | 'gift-card-expiry'
+          | 'rebook-sweep'
+          | 'review-request-sweep';
         taskID: string;
         input?:
           | {
@@ -1797,6 +2056,11 @@ export interface PayloadJob {
         | 'ai-triage'
         | 'expiry-sweep'
         | 'order-refund'
+        | 'visit-close-sweep'
+        | 'dispute-evidence-purge'
+        | 'gift-card-expiry'
+        | 'rebook-sweep'
+        | 'review-request-sweep'
       )
     | null;
   queue?: string | null;
@@ -1910,6 +2174,42 @@ export interface PayloadLockedDocument {
         value: number | BookingIntent;
       } | null)
     | ({
+        relationTo: 'booking-consent-snapshots';
+        value: number | BookingConsentSnapshot;
+      } | null)
+    | ({
+        relationTo: 'consent-retention-exemptions';
+        value: number | ConsentRetentionExemption;
+      } | null)
+    | ({
+        relationTo: 'gift-cards';
+        value: number | GiftCard;
+      } | null)
+    | ({
+        relationTo: 'gift-card-transactions';
+        value: number | GiftCardTransaction;
+      } | null)
+    | ({
+        relationTo: 'referral-codes';
+        value: number | ReferralCode;
+      } | null)
+    | ({
+        relationTo: 'referral-redemptions';
+        value: number | ReferralRedemption;
+      } | null)
+    | ({
+        relationTo: 'wallet-passes';
+        value: number | WalletPass;
+      } | null)
+    | ({
+        relationTo: 'payment-links';
+        value: number | PaymentLink;
+      } | null)
+    | ({
+        relationTo: 'reviews';
+        value: number | Review;
+      } | null)
+    | ({
         relationTo: 'forms';
         value: number | Form;
       } | null)
@@ -2000,6 +2300,7 @@ export interface UsersSelect<T extends boolean = true> {
   roles?: T;
   orders?: T;
   cart?: T;
+  messagingConsent?: T;
   addresses?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -2249,6 +2550,11 @@ export interface SlotReservationsSelect<T extends boolean = true> {
   aiTriageStatus?: T;
   aiTriageJson?: T;
   itemsJson?: T;
+  consentSnapshotId?: T;
+  intakeResponses?: T;
+  rebookPromptSentAt?: T;
+  visitClosedAt?: T;
+  reviewRequestSentAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2473,6 +2779,7 @@ export interface CreditLedgerSelect<T extends boolean = true> {
   sourceRef?: T;
   reason?: T;
   expiresAt?: T;
+  grantType?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2506,6 +2813,152 @@ export interface BookingIntentsSelect<T extends boolean = true> {
   attempts?: T;
   status?: T;
   itemsJson?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "booking-consent-snapshots_select".
+ */
+export interface BookingConsentSnapshotsSelect<T extends boolean = true> {
+  reservation?: T;
+  policyVersion?: T;
+  policyHash?: T;
+  policyText?: T;
+  policyUrl?: T;
+  acceptedAt?: T;
+  channel?: T;
+  locale?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "consent-retention-exemptions_select".
+ */
+export interface ConsentRetentionExemptionsSelect<T extends boolean = true> {
+  reservation?: T;
+  stripeCustomerId?: T;
+  ipHash?: T;
+  emailHash?: T;
+  retainedUntilTs?: T;
+  reason?: T;
+  policyVersion?: T;
+  disputeOpenedAt?: T;
+  disputeClosedAt?: T;
+  purgedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gift-cards_select".
+ */
+export interface GiftCardsSelect<T extends boolean = true> {
+  codeHash?: T;
+  amountMinor?: T;
+  currency?: T;
+  balanceMinor?: T;
+  holderUser?: T;
+  recipientEmailHash?: T;
+  expiryTs?: T;
+  transferable?: T;
+  status?: T;
+  origin?: T;
+  issuedByOrder?: T;
+  createdTs?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "gift-card-transactions_select".
+ */
+export interface GiftCardTransactionsSelect<T extends boolean = true> {
+  giftCard?: T;
+  type?: T;
+  amountMinor?: T;
+  sourceRef?: T;
+  reservation?: T;
+  reason?: T;
+  createdTs?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "referral-codes_select".
+ */
+export interface ReferralCodesSelect<T extends boolean = true> {
+  code?: T;
+  referrerUser?: T;
+  status?: T;
+  expiresAt?: T;
+  createdTs?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "referral-redemptions_select".
+ */
+export interface ReferralRedemptionsSelect<T extends boolean = true> {
+  code?: T;
+  referrerUser?: T;
+  refereeUser?: T;
+  refereeEmailHash?: T;
+  vestingReservation?: T;
+  status?: T;
+  pairedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "wallet-passes_select".
+ */
+export interface WalletPassesSelect<T extends boolean = true> {
+  reservation?: T;
+  platform?: T;
+  serialNumber?: T;
+  authTokenHash?: T;
+  deviceLibraryIdentifier?: T;
+  pushToken?: T;
+  status?: T;
+  lastUpdatedTs?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payment-links_select".
+ */
+export interface PaymentLinksSelect<T extends boolean = true> {
+  order?: T;
+  kind?: T;
+  amountMinor?: T;
+  currency?: T;
+  stripePaymentLinkId?: T;
+  url?: T;
+  status?: T;
+  createdByUser?: T;
+  expiresAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "reviews_select".
+ */
+export interface ReviewsSelect<T extends boolean = true> {
+  reservation?: T;
+  product?: T;
+  authorUser?: T;
+  rating?: T;
+  text?: T;
+  status?: T;
+  moderationNote?: T;
+  publishedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -2756,6 +3209,9 @@ export interface ProductsSelect<T extends boolean = true> {
   paymentMode?: T;
   depositAmount?: T;
   cancellationCutoffHours?: T;
+  rebookIntervalDays?: T;
+  intakeFormSchema?: T;
+  reviewsEnabled?: T;
   meta?:
     | T
     | {
@@ -3064,6 +3520,55 @@ export interface ShopSetting {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "feature-settings".
+ */
+export interface FeatureSetting {
+  id: number;
+  /**
+   * Feature-flagged OFF by default. Purchase stays blocked until giftCardJurisdictionCheckAt is recorded.
+   */
+  giftCardPurchaseEnabled?: boolean | null;
+  /**
+   * Date OWNER verified stored-value/e-money compliance for the merchant jurisdiction (FR-018-07).
+   */
+  giftCardJurisdictionCheckAt?: string | null;
+  giftCardValidityDays?: number | null;
+  referralRewardKind?: ('visit' | 'money') | null;
+  referralVisitCredits?: number | null;
+  referralMoneyMinor?: number | null;
+  referralExpiryDays?: number | null;
+  referralPerUserCap?: number | null;
+  referralMonthlyCapMinor?: number | null;
+  referralVisitCapCount?: number | null;
+  /**
+   * Max amount in minor units for staff payment links (FR-018-10)
+   */
+  paymentLinkMaxMinor?: number | null;
+  /**
+   * Allowed https:// origins for /book/* CSP frame-ancestors (max 20, no wildcards)
+   */
+  embedAllowedOrigins?:
+    | {
+        origin: string;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * ISO region codes registered for Stripe Tax (RU/EDT excluded)
+   */
+  taxRegions?:
+    | {
+        code: string;
+        id?: string | null;
+      }[]
+    | null;
+  quietHoursStart?: number | null;
+  quietHoursEnd?: number | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-jobs-stats".
  */
 export interface PayloadJobsStat {
@@ -3152,6 +3657,40 @@ export interface ShopSettingsSelect<T extends boolean = true> {
         chatId?: T;
         id?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "feature-settings_select".
+ */
+export interface FeatureSettingsSelect<T extends boolean = true> {
+  giftCardPurchaseEnabled?: T;
+  giftCardJurisdictionCheckAt?: T;
+  giftCardValidityDays?: T;
+  referralRewardKind?: T;
+  referralVisitCredits?: T;
+  referralMoneyMinor?: T;
+  referralExpiryDays?: T;
+  referralPerUserCap?: T;
+  referralMonthlyCapMinor?: T;
+  referralVisitCapCount?: T;
+  paymentLinkMaxMinor?: T;
+  embedAllowedOrigins?:
+    | T
+    | {
+        origin?: T;
+        id?: T;
+      };
+  taxRegions?:
+    | T
+    | {
+        code?: T;
+        id?: T;
+      };
+  quietHoursStart?: T;
+  quietHoursEnd?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;
@@ -3263,6 +3802,58 @@ export interface TaskExpirySweep {
 export interface TaskOrderRefund {
   input?: unknown;
   output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskVisit-close-sweep".
+ */
+export interface TaskVisitCloseSweep {
+  input?: unknown;
+  output: {
+    closedCount: number;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskDispute-evidence-purge".
+ */
+export interface TaskDisputeEvidencePurge {
+  input?: unknown;
+  output: {
+    purgedRows: number;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskGift-card-expiry".
+ */
+export interface TaskGiftCardExpiry {
+  input?: unknown;
+  output: {
+    expiredCount: number;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskRebook-sweep".
+ */
+export interface TaskRebookSweep {
+  input?: unknown;
+  output: {
+    prompted: number;
+    triaged: number;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskReview-request-sweep".
+ */
+export interface TaskReviewRequestSweep {
+  input?: unknown;
+  output: {
+    sentCount: number;
+    purgedRejectedCount: number;
+  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

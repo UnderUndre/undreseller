@@ -2,6 +2,7 @@ import { sql } from '@payloadcms/db-postgres'
 import type { Payload } from 'payload'
 
 import { acknowledgeBooking, cancelBookingByClientChat } from '@/lib/booking/bookingService'
+import { updateUserMessagingConsentByChatId } from '@/lib/consent/messaging'
 import { enqueue } from '@/lib/telegram/outbox'
 import { isBlacklisted } from '@/lib/telegram/blacklist'
 
@@ -43,6 +44,33 @@ export async function linkChat(payload: Payload, chatId: string, accessToken: st
              ON CONFLICT DO NOTHING`,
   })
   return { linked: true, orderId: row.id }
+}
+
+/**
+ * Messaging consent commands (spec 018 T010): `/subscribe` opts in to Telegram
+ * reminders/reviews; `/stop` opts out immediately.
+ */
+export async function handleClientCommand(
+  payload: Payload,
+  args: { chatId: string; text: string },
+): Promise<{ handled: boolean; consent?: string }> {
+  const cmd = args.text.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
+  if (cmd !== '/subscribe' && cmd !== '/stop') return { handled: false }
+  const action = cmd === '/subscribe' ? 'subscribe' : 'stop'
+  const res = await updateUserMessagingConsentByChatId(payload, args.chatId, action)
+  await enqueue(payload, {
+    bot: 'client',
+    actionType: 'sendMessage',
+    toChatId: args.chatId,
+    text:
+      action === 'subscribe'
+        ? 'Subscribed to booking & review reminders. Send /stop at any time to opt out.'
+        : 'Unsubscribed from Telegram reminders. Send /subscribe to re-enable.',
+    priority: 50,
+    aggregateType: 'CONSENT',
+    aggregateId: args.chatId,
+  })
+  return { handled: true, consent: res.consent }
 }
 
 export type ClientActionResult =

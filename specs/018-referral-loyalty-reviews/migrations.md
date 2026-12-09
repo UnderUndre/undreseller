@@ -10,13 +10,13 @@ There is **no synthetic backfill**: no historical reservation ever had a consent
 | --- | --- | --- |
 | MIG-01 | `products` | +rebookIntervalDays (integer, nullable), +intakeFormSchema (jsonb, nullable), +reviewsEnabled (boolean, nullable) |
 | MIG-01b | `users` | +messagingConsent (text, nullable in DDL, default 'none', backfilled; NOT NULL added in the contract phase) |
-| MIG-02 | `slot_reservations` | +consentSnapshotId (uuid, nullable, FK), +intakeResponses (jsonb, nullable), +rebookPromptSentAt (timestamptz, nullable), +visitClosedAt (timestamptz, nullable) |
+| MIG-02 | `slot_reservations` | +consentSnapshotId (integer, nullable, FK), +intakeResponses (jsonb, nullable), +rebookPromptSentAt (timestamptz, nullable), +visitClosedAt (timestamptz, nullable), +reviewRequestSentAt (timestamptz, nullable) |
 | MIG-03 | `credit_ledger` | +grantType (text, nullable) |
-| MIG-04 | booking consent | CREATE TABLE booking_consent_snapshots; UNIQUE(reservationId) |
-| MIG-05 | retention | CREATE TABLE consent_retention_exemptions; UNIQUE(reservationId) |
-| MIG-06 | stored value | CREATE TABLE gift_cards, gift_card_transactions; UNIQUE(giftCardId, type, sourceRef), UNIQUE(codeHash), CHECK(balanceMinor ≥ 0) |
-| MIG-07 | referral | CREATE TABLE referral_codes, referral_redemptions; UNIQUE(code), UNIQUE(codeId), UNIQUE(refereeUserId), partial UNIQUE(referrerUserId) WHERE status='ASSIGNED', CHECK(referrerUserId <> refereeUserId) |
-| MIG-08 | wallet + reviews | CREATE TABLE wallet_passes, reviews; UNIQUE per platform (serialNumber) via UNIQUE(platform, serialNumber), UNIQUE(reservationId) on reviews |
+| MIG-04 | booking consent | CREATE TABLE booking_consent_snapshots (serial PK, integer FK); UNIQUE(reservationId) |
+| MIG-05 | retention | CREATE TABLE consent_retention_exemptions (serial PK, integer FK, +disputeClosedAt); UNIQUE(reservationId) |
+| MIG-06 | stored value | CREATE TABLE gift_cards, gift_card_transactions (serial PK, integer FKs); UNIQUE(giftCardId, type, sourceRef), UNIQUE(codeHash), CHECK(balanceMinor ≥ 0) |
+| MIG-07 | referral | CREATE TABLE referral_codes, referral_redemptions (serial PK, integer FKs); UNIQUE(code), UNIQUE(codeId, refereeUserId), UNIQUE(refereeUserId), partial UNIQUE(referrerUserId) WHERE status='ASSIGNED', CHECK(referrerUserId <> refereeUserId) |
+| MIG-08 | wallet + payment links + reviews | CREATE TABLE wallet_passes, payment_links, reviews (serial PK, integer FKs); UNIQUE(platform, serialNumber), UNIQUE(orderId, kind), UNIQUE(reservationId) on reviews |
 | MIG-09 | settings | CREATE TABLE feature_settings (new global) |
 
 ## Phase 2 — Dual-write & backfill
@@ -41,8 +41,9 @@ There is **no synthetic backfill**: no historical reservation ever had a consent
 
 - GiftCards: UNIQUE(codeHash), CHECK(balanceMinor ≥ 0), CHECK(amountMinor > 0)
 - GiftCardTransactions: UNIQUE(giftCardId, type, sourceRef)
-- ReferralCodes: UNIQUE(code); ReferralRedemptions: UNIQUE(codeId), UNIQUE(refereeUserId), CHECK(referrerUserId <> refereeUserId)
+- ReferralCodes: UNIQUE(code); ReferralRedemptions: UNIQUE(codeId, refereeUserId), UNIQUE(refereeUserId), CHECK(referrerUserId <> refereeUserId)
 - WalletPasses: UNIQUE(platform, serialNumber)
+- PaymentLinks: UNIQUE(orderId, kind)
 - BookingConsentSnapshots: UNIQUE(reservationId); ConsentRetentionExemption: UNIQUE(reservationId)
 
 ## Zero-downtime guards
