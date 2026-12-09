@@ -25,7 +25,6 @@ export default async function OpsDashboardPage({
   const sp = await searchParams
   const rawDays = Number(sp.days ?? 30)
   const windowDays = [7, 30, 90, 365].includes(rawDays) ? rawDays : 30
-  const sinceIso = new Date(Date.now() - windowDays * 86_400_000).toISOString()
 
   const db: any = payload.db
   const summaryRes = await db.execute({
@@ -36,7 +35,7 @@ export default async function OpsDashboardPage({
         COUNT(*) FILTER (WHERE status = 'BOOKED' AND visit_closed_at IS NOT NULL) AS completed_visits,
         COUNT(*) FILTER (WHERE status = 'CANCELLED') AS cancelled_count
       FROM slot_reservations
-      WHERE created_at >= ${sinceIso}::timestamptz
+      WHERE created_at >= now() - ${windowDays} * interval '1 day'
     `,
   })
 
@@ -49,7 +48,7 @@ export default async function OpsDashboardPage({
         JOIN orders o ON o.id = sr.order_id
         WHERE sr.status = 'BOOKED'
           AND sr.visit_closed_at IS NOT NULL
-          AND sr.created_at >= ${sinceIso}::timestamptz
+          AND sr.created_at >= now() - ${windowDays} * interval '1 day'
           AND o.customer_id IS NOT NULL
         GROUP BY o.customer_id
       )
