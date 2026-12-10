@@ -8,7 +8,11 @@ import 'dotenv/config'
  * on the Payload jobs scheduler.
  */
 async function main(): Promise<void> {
-  (process.env as { NODE_ENV?: string }).NODE_ENV = 'development'
+  // This script's whole job is the push: force it (and the real PG adapter)
+  // regardless of any test.env values inherited from the spawning vitest run.
+  process.env.USE_PGLITE = 'false'
+  process.env.PAYLOAD_PUSH_SCHEMA = 'true'
+  ;(process.env as { NODE_ENV?: string }).NODE_ENV = 'development'
   const { getPayload } = await import('payload')
   const configPromise = (await import('@payload-config')).default
   await getPayload({ config: configPromise })

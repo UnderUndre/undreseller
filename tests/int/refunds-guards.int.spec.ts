@@ -100,7 +100,9 @@ function durableGateway(mode: 'success' | 'failed' | 'pending' = 'success') {
         paymentIntentId: params.paymentIntentId,
         amount: params.amountMinor ?? 0,
         currency: params.currency ?? 'usd',
-        status: mode,
+        // Stripe refund statuses are 'succeeded'|'pending'|'failed'|'canceled'
+        // (finality classifier contract) — never the local mode label 'success'.
+        status: mode === 'success' ? 'succeeded' : mode,
         metadata: {
           orderId: String(params.orderId),
           attemptId: params.attemptId ?? '',
@@ -276,7 +278,9 @@ describe('T022/T026 durable refund guards', () => {
       providerStatus: 'succeeded',
       currency: 'usd',
     })
-    expect(webhook.outcome).toBe('refunded-settled')
+    // Fixture cancels the booking first (slot RELEASED at settle time) — the
+    // canonical 017 outcome for this branch is 'refund-released-booking'.
+    expect(webhook.outcome).toBe('refund-released-booking')
     expect(await runOrderRefund(payload, input, durable.gateway)).toBe('already-refunded')
     expect(durable.calls).toHaveLength(0)
     expect(await orderState(booking.orderId)).toMatchObject({ status: 'refunded', refund_attempt_id: admission.attemptId })

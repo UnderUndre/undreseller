@@ -720,8 +720,8 @@ export async function cancelBooking(
   const db: any = payload.db
   const rowRes = await db.execute({
     drizzle: db.drizzle,
-    sql: sql`SELECT sr.id, sr.status, sr.schedule_version, sr.order_id, sr.cancel_token_hash,
-                    sr.start_time, sr.item_id,
+    sql:     sql`SELECT sr.id, sr.status, sr.schedule_version, sr.order_id, sr.cancel_token_hash,
+                    sr.start_time, sr.end_time, sr.resource_id, sr.item_id,
                     o.amount, o.status AS order_status, o.stripe_payment_intent_ref AS stripe_payment_intent_id,
                     p.payment_mode, p.cancellation_cutoff_hours
              FROM slot_reservations sr

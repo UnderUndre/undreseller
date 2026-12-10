@@ -11,4 +11,6 @@ import dotenv from 'dotenv'
 
 dotenv.config()
 delete process.env.DATABASE_URL
+delete process.env.PAYLOAD_PUSH_SCHEMA
+delete process.env.USE_PGLITE
 dotenv.config({ path: 'test.env' })

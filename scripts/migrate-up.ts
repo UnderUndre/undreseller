@@ -11,6 +11,7 @@ import 'dotenv/config'
  * wins over dotenv's non-override load).
  */
 async function main(): Promise<void> {
+  process.env.USE_PGLITE = 'false'
   ;(process.env as { NODE_ENV?: string }).NODE_ENV = 'development'
   process.env.PAYLOAD_MIGRATING = 'true'
   process.env.DISABLE_PAYLOAD_HMR = 'true'

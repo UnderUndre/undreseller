@@ -118,6 +118,9 @@ function spawnCli(command: string, scratchName: string, timeoutMs = 420_000): Cl
       // The CLI boots the full Payload config: never let a real gateway key
       // leak into fixture runs (E2E seam fails closed instead).
       E2E_GATEWAY: 'fake',
+      // Scratch databases live on the real docker PG — a localhost
+      // DATABASE_URL must not route spawned CLIs to the embedded PGlite shim.
+      USE_PGLITE: 'false',
     },
   })
   return { status: res.status ?? -1, stdout: res.stdout ?? '', stderr: res.stderr ?? '' }

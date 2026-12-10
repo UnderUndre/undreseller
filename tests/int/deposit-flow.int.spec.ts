@@ -11,7 +11,11 @@ import {
   applyGatewayEvent,
 } from '@/lib/booking/bookingService'
 import { resolveRefundRequest } from '@/lib/booking/refundService'
-import type { PaymentGateway } from '@/lib/payments/stripeGateway'
+import { runOrderRefund } from '@/jobs/orderRefund'
+import type { OrderRefundInput } from '@/lib/refunds/types'
+import type { GatewayRefund, PaymentGateway } from '@/lib/payments/stripeGateway'
+import { seedRefundQuiescence } from './helpers/refundQuiescence'
+import { ensure017RefundSchema } from './helpers/ensure017RefundSchema'
 
 /**
  * Spec 012-deposit-telegram: Deposit flow integration tests.
@@ -37,10 +41,10 @@ let globalSeq = 1
 function createMockGateway(): {
   gateway: PaymentGateway
   intents: Array<{ amountMinor: number; currency: string; bookingId: number }>
-  refunds: Array<{ paymentIntentId: string; idempotencyKey?: string }>
+  refunds: GatewayRefund[]
 } {
   const intents: Array<{ amountMinor: number; currency: string; bookingId: number }> = []
-  const refunds: Array<{ paymentIntentId: string; idempotencyKey?: string }> = []
+  const refunds: GatewayRefund[] = []
 
   const gateway: PaymentGateway = {
     async createPaymentIntent({ amountMinor, currency, bookingId }) {
@@ -48,18 +52,46 @@ function createMockGateway(): {
       const id = `pi_mock_deposit_${globalSeq++}`
       return { id, clientSecret: `${id}_secret` }
     },
-    async createRefund({ paymentIntentId, idempotencyKey }) {
-      refunds.push({ paymentIntentId, idempotencyKey })
-      return { id: `re_mock_deposit_${globalSeq++}` }
+    async createRefund(params) {
+      const refund: GatewayRefund = {
+        id: `re_mock_deposit_${globalSeq++}`,
+        paymentIntentId: params.paymentIntentId,
+        amount: params.amountMinor ?? 0,
+        currency: params.currency ?? 'USD',
+        status: 'succeeded',
+        metadata: {
+          orderId: String(params.orderId ?? ''),
+          attemptId: params.attemptId ?? '',
+          retryGeneration: String(params.retryGeneration ?? ''),
+          idempotencyKey: params.idempotencyKey ?? '',
+        },
+      }
+      refunds.push(refund)
+      return { id: refund.id }
+    },
+    async listRefunds({ paymentIntentId }) {
+      return { data: refunds.filter((refund) => refund.paymentIntentId === paymentIntentId), hasMore: false }
     },
   }
   return { gateway, intents, refunds }
+}
+
+async function jobInput(orderId: number): Promise<OrderRefundInput> {
+  const db = payload.db as unknown as { drizzle: unknown; execute: (args: { drizzle: unknown; sql: ReturnType<typeof sql> }) => Promise<{ rows?: Array<Record<string, unknown>> }> }
+  const rows = await db.execute({
+    drizzle: db.drizzle,
+    sql: sql`SELECT input FROM payload_jobs WHERE task_slug = 'order-refund' AND input->>'orderId' = ${String(orderId)} ORDER BY id DESC LIMIT 1`,
+  })
+  return rows.rows?.[0]?.input as OrderRefundInput
 }
 
 let resourceId = '1'
 
 beforeAll(async () => {
   await resetBookingTables(payload)
+  // runOrderRefund finalize writes package_refund_markers (017 push-only delta,
+  // not in migrations) — ensure it exists regardless of spec execution order.
+  await ensure017RefundSchema(payload)
 
   const resource = await payload.create({
     collection: 'resources',
@@ -277,12 +309,22 @@ describe('Spec 012 — Deposit to Hold Flow', () => {
     )
 
     expect(cancelRes.status).toBe('cancelled')
-    expect(cancelRes.refund).toBe('auto-refunded')
+    // 017 admission model: pre-cutoff cancel admits the refund attempt + durable
+    // job inside cancelBooking — no synchronous gateway refund anymore.
+    expect(cancelRes.refund).toBe('refund_requested')
+    expect(refunds.length).toBe(0)
 
-    // Verify refund call was made for this deposit PaymentIntent
+    // Worker executes the refund once a quiescence proof is granted.
+    await seedRefundQuiescence(payload, {
+      orderId: booking.orderId,
+      pi: booking.paymentIntentId as string,
+      scope: 'account',
+    })
+    const input = await jobInput(booking.orderId)
+    expect(await runOrderRefund(payload, input, gateway)).toBe('created')
     expect(refunds.length).toBe(1)
     expect(refunds[0].paymentIntentId).toBe(booking.paymentIntentId)
-    expect(refunds[0].idempotencyKey).toBe(`cancel-${booking.orderId}`)
+    expect(refunds[0].metadata.idempotencyKey).toBe(`refund-${booking.orderId}:${input.attemptId}`)
   })
 
   it('post-cutoff cancellation lands in refund_requested and staff resolveRefundRequest executes refund', async () => {
@@ -339,17 +381,30 @@ describe('Spec 012 — Deposit to Hold Flow', () => {
     expect(cancelRes.refund).toBe('refund_requested')
     expect(refunds.length).toBe(0) // No auto-refund
 
-    // Staff resolves refund request with approve
+    // Staff resolves refund request with approve. 017 contract: a quiescence
+    // proof (changeRecordId) is required before admission; the durable
+    // order-refund worker then executes the gateway refund.
+    const proof = await seedRefundQuiescence(payload, {
+      orderId: booking.orderId,
+      pi: booking.paymentIntentId as string,
+      scope: 'account',
+    })
     const staffRes = await resolveRefundRequest(payload, {
       orderId: String(booking.orderId),
       action: 'approve',
+      reason: 'staff approved post-cutoff deposit refund',
       actorId: 'staff:123',
+      changeRecordId: proof.changeRecordId,
       gateway,
     })
 
-    expect(staffRes.status).toBe('refunded')
+    expect(staffRes.status).toBe('refund_requested')
+    expect(refunds.length).toBe(0) // admission only — no synchronous refund
+
+    const input = await jobInput(booking.orderId)
+    expect(await runOrderRefund(payload, input, gateway)).toBe('created')
     expect(refunds.length).toBe(1)
     expect(refunds[0].paymentIntentId).toBe(booking.paymentIntentId)
-    expect(refunds[0].idempotencyKey).toBe(`refund-${booking.orderId}`)
+    expect(refunds[0].metadata.idempotencyKey).toBe(`refund-${booking.orderId}:${input.attemptId}`)
   })
 })

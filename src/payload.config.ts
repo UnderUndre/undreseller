@@ -137,7 +137,9 @@ export default buildConfig({
             process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/undreseller',
         },
     prodMigrations: migrations,
-    push: useEmbeddedDb ? true : process.env.PAYLOAD_PUSH_SCHEMA !== 'false',
+    // Explicit PAYLOAD_PUSH_SCHEMA=false always wins (test/CI contours run
+    // against migrated scratch DBs); embedded mode only matters via the default.
+    push: process.env.PAYLOAD_PUSH_SCHEMA !== 'false',
   }),
   editor: lexicalEditor({
     features: () => {
@@ -208,7 +210,14 @@ export default buildConfig({
     autoRun: useEmbeddedDb ? [] : [{ cron: '*/30 * * * * *', queue: 'default', limit: 25 }],
   },
   plugins,
-  secret: process.env.PAYLOAD_SECRET || 'undreseller-local-dev-secret-change-in-production',
+  // Fail-closed canon (code-review F-03): an empty/missing signing secret must
+  // abort the boot with an explicit diagnostic, never fall back to '' or a
+  // known default (access-roles SEC-3 test).
+  secret:
+    process.env.PAYLOAD_SECRET ||
+    (() => {
+      throw new Error('PAYLOAD_SECRET is required (fail-closed): set it in .env before booting')
+    })(),
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },

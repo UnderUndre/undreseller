@@ -82,6 +82,10 @@ test.describe('token pages (003 US3/US4 / 015 US3)', () => {
     const booking = await bookViaUi(page, primary.slug, [], 'token-cancel-e2e@example.com', payload)
 
     await page.goto(`/booking/cancel?bookingId=${booking.reservationId}&token=${booking.cancelToken}`)
+    // Spec 018: the cancel page opens with a reschedule intercept — "Cancel
+    // anyway" advances to the confirm step (GET still never burns the token).
+    await expect(page.getByTestId('cancel-intercept')).toBeVisible()
+    await page.getByTestId('intercept-cancel-anyway-button').click()
     await expect(page.getByTestId('cancel-confirm')).toBeVisible()
     await page.getByTestId('cancel-confirm-button').click()
     await expect(page.getByTestId('cancel-status')).toContainText('cancelled')
