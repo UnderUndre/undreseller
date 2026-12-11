@@ -4,7 +4,7 @@
 > "Деплой в пятницу — как русская рулетка, только барабан полный." — DevOps & Deploy
 
 **Repository**: `UnderUndre/undreseller`
-**Foundation**: официальный [Payload Ecommerce Template](https://github.com/payloadcms/payload/blob/3.x/templates/ecommerce) (payload 3.93.0 / Next 16.4.1 / React 19.2.9 / next-intl 4.15 / grammY 1.46 / PostgreSQL 16) — pinned
+**Foundation**: официальный [Payload Ecommerce Template](https://github.com/payloadcms/payload/blob/3.x/templates/ecommerce) (payload 3.93.0 / Next 16.5.0 / React 19.2.9 / next-intl 4.15 / grammY 1.46 / PostgreSQL 16) — pinned
 
 ---
 
@@ -40,6 +40,11 @@
 | **011-multitenant** | ❄️ frozen | только design.md (tenant-per-database vs shared DB) — ждёт спроса |
 | **012-deposit-telegram** | ✅ implemented (`30b0072`) | `paymentMode DEPOSIT` (charge только депозита), DepositPayment (Stripe Elements), env-проводка токенов ботов |
 | **013-local-ai-triage** | ✅ implemented (`a2fd283`) | Асинхронный Local AI Triage (LM Studio на GPU хоста), PII-санитайзер, детерминированная матрица делегирования, eval-сьют (26 кейсов) |
+| **014-composite-booking** | ✅ implemented | Мультисервисная корзина, контейнер слота (Σ durationMin), addOn-продукты, `items_json` + dead-intent FSM |
+| **015-e2e-regression-suite** | ✅ implemented | Playwright-регрессии (booking, composite-booking, money-surfaces, token-pages, trust-fast-path, waitlist-admin-i18n, admin, frontend) с `E2E_GATEWAY=fake` |
+| **016-subscriptions** | ✅ implemented (Wave 1) | MembershipPlans, PlanVersions, Memberships, CreditLedger (lot-учёт), пакетные и скидочные гранты, jobs expirySweep/holdSweep/orderRefund, zero-amount checkout |
+| **017-code-review** | ✅ implemented | Финальность возвратов + квотирование записей (`refund_resolve_<orderId>`), `orders.refund_attempt_id`, `package_refund_markers`, Instance-DevOps proof, N-1 IP-прокси, GDPR-удержание споров |
+| **018-referral-loyalty-reviews** | ✅ implemented | Реферальные коды/ределпы (взаимный кредит), GiftCards + GiftCardTransactions, WalletPasses (.pkpass + Google Wallet), Reviews, BookingConsentSnapshots, jobs visitCloseSweep/rebookSweep/reviewRequestSweep |
 
 ---
 
@@ -73,7 +78,7 @@ pnpm eval:ai
 | `pnpm validate` | tsc --noEmit |
 | `pnpm lint` | eslint (flat config) |
 | `pnpm build` | production Next build |
-| `pnpm test:int` | vitest — 21 интеграционный сьют (изолированная `undreseller_test` через `test.env`) |
+| `pnpm test:int` | vitest — 32 интеграционных сьюта (изолированная `undreseller_test` через `test.env`) |
 | `pnpm eval:ai` | живой AI-бенчмарк (26 кейсов против локальной LM Studio) |
 | `pnpm test:e2e` | playwright (нужны Stripe test keys + `pnpm stripe-webhooks`) |
 | `pnpm stripe-webhooks` | форвард stripe CLI → `/api/payments/stripe/webhooks` (dev) |
@@ -98,32 +103,37 @@ pnpm eval:ai
                     ├── витрина: /shop /book /book/[slug] /checkout /orders
                     │   waitlist + страницы cancel/reschedule/acknowledge по токенам
                     ├── /api: booking (двухфазный OTP) · approvals · waitlist ·
-                    │   calendar feed (ICS) · telegram webhooks · stripe
+                    │   calendar feed (ICS) · telegram webhooks · stripe ·
+                    │   memberships · referral · gift-cards · reviews · wallet · consent · ops
                     └── (payload) админка (OWNER-only)
                           │
                           ▼
                  Payload 3.93 (Local API + REST; GraphQL выключен в prod)
-                    ├── BookingIntents · SlotReservations (FSM) · WaitlistEntries
-                    ├── TelegramOutbox · TgLink · Blacklist · InboxEvent
-                    ├── AuditEvents (append-only) · EmailDeliveryLog · PaymentEvents
-                    └── @payloadcms/db-postgres ──► PostgreSQL 16
+                     ├── BookingIntents · SlotReservations (FSM) · WaitlistEntries
+                     ├── TelegramOutbox · TgLink · Blacklist · InboxEvent
+                     ├── AuditEvents (append-only) · EmailDeliveryLog · PaymentEvents
+                     ├── CreditLedger · MembershipPlans · PlanVersions · Memberships
+                     ├── GiftCards · GiftCardTransactions · ReferralCodes · ReferralRedemptions
+                     ├── WalletPasses · Reviews · BookingConsentSnapshots · ConsentRecords · ConsentRetentionExemption · PaymentLinks
+                     └── @payloadcms/db-postgres ──► PostgreSQL 16
                           │  GiST EXCLUDE + advisory locks (double-booking)
                           ▼
-                 Stripe PaymentIntent (checkout + депозиты; Payload Jobs ×9 sweeps/tasks)
+                 Stripe PaymentIntent (checkout + депозиты; Payload Jobs ×14 sweeps/tasks)
 ```
 
-- **Booking FSM** — pure-ядро `src/lib/kernel/bookingFsm.ts` (two-track FREE/PREPAID, hold TTL 15m, UNDERPAID staff resolution); IO-слой — `src/lib/booking/bookingService.ts` (единственный писатель статусов, xact advisory lock).
+- **Booking FSM** — pure-ядро `src/lib/kernel/bookingFsm.ts` (two-track FREE/PREPAID, hold TTL 15м, UNDERPAID staff resolution, CREDIT_COVERED event); IO-слой — `src/lib/booking/bookingService.ts` (единственный писатель статусов, xact advisory lock) + `refundService.ts`.
 - **Trust gate** — `POST /api/booking` фаза 1 создаёт интент + OTP на email (202); фаза 2 верифицирует OTP → бронирует (201); валидный trust-cookie (HMAC, 90d) идёт мимо OTP.
 - **Availability** — pure `src/lib/availability/computeSlots.ts` + DB-resolver + slot-cache 20s; публичный `GET /api/availability`.
+- **Подписки и членства** — `src/lib/memberships/` (планы, версии, гранты, ledger), `src/lib/refunds/` (finality, quiescence), `src/lib/referrals/`, `src/lib/giftCards/`, `src/lib/reviews/`, `src/lib/walletPasses/`, `src/lib/consent/`, `src/lib/ops/`.
 - **Fail-closed** повсюду: секреты, доступы, коллекции default-deny, boot-проверка `REPLICA_COUNT=1`.
 
 ---
 
 ## Тесты
 
-**21 сьют / 212 тестов** (vitest, изолированная тест-БД — никогда не трогает dev):
+**32 сьют** (vitest, изолированная тест-БД — никогда не трогает dev):
 
-booking-fsm (43 сценария) · trust-gate (22) · payments-invariants (13) · calendar-feed (11) · booking-service (12) · availability BVA (11) · waitlist (11) · prepaid-booking (10) · booking-route (10) · local-ai-triage (10) · telegram-client/outbox (13) · tokens-sweep (6) · gist-race (100 конкурентных вставок → 1/99×23P01) · refund-policy · deposit-flow · rate-limit · error-shapes · access-roles · bootstrap-token.
+booking-fsm · trust-gate · payments-invariants · payments-webhooks · calendar-feed · booking-service · availability · waitlist · prepaid-booking · booking-route · local-ai-triage · telegram-client · telegram-outbox · tokens-sweep · gist-race · refund-policy · refunds-guards · refund-effects · late-payment · deposit-flow · rate-limit · error-shapes · access-roles · bootstrap-token · composite-booking · settlement · schema-parity · expiry-sweep · bounded-map · api · spec018.
 
 Регрессионный эталон легаси: 58 сьютов / 436 тестов — источник тест-дизайна.
 
@@ -133,11 +143,11 @@ booking-fsm (43 сценария) · trust-gate (22) · payments-invariants (13)
 
 - **Architecture (as-built v3.1.0)**: [`specs/main/architecture.md`](specs/main/architecture.md)
 - **Requirements map**: [`specs/main/requirements.md`](specs/main/requirements.md)
-- **Спеки 001–010, 012–013 (implemented)**: таблица в hub'е · **011-multitenant**: [`specs/011-multitenant/design.md`](specs/011-multitenant/design.md) (frozen)
-- **SpecKit pipeline**: `/speckit.specify → .requirements-audit → .plan → .tasks → .test-design → .analyze → .review (×2) → .implement → .qa-signoff` — конституция [`.specify/memory/constitution.md`](.specify/memory/constitution.md) v1.10.1
+- **Спеки 001–010, 012–018 (implemented)**: таблица в hub'е · **011-multitenant**: [`specs/011-multitenant/design.md`](specs/011-multitenant/design.md) (frozen)
+- **SpecKit pipeline**: `/speckit.specify → .requirements-audit → .plan → .tasks → .test-design → .analyze → .review (×2) → .implement → .qa-signoff` — конституция [`.specify/memory/constitution.md`](.specify/memory/constitution.md) v1.5.0
 
 ## Инфраструктура
 
 - Docker: `docker-compose.yml` — Postgres 16 (Memory Fencing 4096/2048M); app-сервис ≤500 MB (deploy runbook)
-- Миграции: `payload migrate` (prod) — 5 миграций, включая доменную схему (12 таблиц), deposit enum и local AI triage; dev — push
+- Миграции: `payload migrate` (prod) — expand/contract миграции, включая доменную схему (12 таблиц), deposit enum, memberships schema, local AI triage, consent snapshot, referral/loyalty/reviews; dev — push
 - Variables: см. `.env.example` (`PAYLOAD_SECRET` fail-throw на буте; все HMAC/OTP-токены keyed на нём — ротация инвалидирует one-time ссылки)

@@ -4,7 +4,7 @@
 > "Деплой в пятницу — как русская рулетка, только барабан полный." — DevOps & Deploy
 
 **Repository**: `UnderUndre/undreseller`
-**Foundation**: the official [Payload Ecommerce Template](https://github.com/payloadcms/payload/blob/3.x/templates/ecommerce) (payload 3.93.0 / Next 16.4.1 / React 19.2.9 / next-intl 4.15 / grammY 1.46 / PostgreSQL 16) — pinned
+**Foundation**: the official [Payload Ecommerce Template](https://github.com/payloadcms/payload/blob/3.x/templates/ecommerce) (payload 3.93.0 / Next 16.5.0 / React 19.2.9 / next-intl 4.15 / grammY 1.46 / PostgreSQL 16) — pinned
 **Compliance**: ISO/IEC/IEEE 29148:2018 · ISO/IEC/IEEE 12207:2017 · NIST SP 800-218 SSDF
 **README на русском**: [`README.ru.md`](README.ru.md)
 
@@ -42,6 +42,11 @@ A transferable white-label engine for service businesses: service catalog → sl
 | **011-multitenant** | ❄️ frozen | design.md only (tenant-per-database vs shared DB) — awaiting demand |
 | **012-deposit-telegram** | ✅ implemented (`30b0072`) | `paymentMode DEPOSIT` (charge deposit only), DepositPayment (Stripe Elements), bot token env wiring |
 | **013-local-ai-triage** | ✅ implemented (`a2fd283`) | Async Local AI Triage (LM Studio on host GPU), PII sanitizer, deterministic delegation, 26-case eval suite |
+| **014-composite-booking** | ✅ implemented | Multi-service basket, composite slot container (Σ durationMin), addOn products, `items_json` integrity + dead-intent FSM |
+| **015-e2e-regression-suite** | ✅ implemented | Playwright regression suites (booking, composite-booking, money-surfaces, token-pages, trust-fast-path, waitlist-admin-i18n, admin, frontend) with `E2E_GATEWAY=fake` |
+| **016-subscriptions** | ✅ implemented (Wave 1) | MembershipPlans, PlanVersions, Memberships, CreditLedger (lot-accounted), package + discount grants, expirySweep/holdSweep/orderRefund jobs, zero-amount checkout |
+| **017-code-review** | ✅ implemented | Refund finality + write-quiescence (`refund_resolve_<orderId>`), `orders.refund_attempt_id`, `package_refund_markers`, Instance-DevOps proof, N-1 IP proxy parity, GDPR dispute retention |
+| **018-referral-loyalty-reviews** | ✅ implemented | Referral codes/redemptions (bidirectional credit), GiftCards + GiftCardTransactions, WalletPasses (.pkpass + Google Wallet), Reviews, BookingConsentSnapshots, visitCloseSweep/rebookSweep/reviewRequestSweep |
 
 ---
 
@@ -76,7 +81,7 @@ pnpm eval:ai
 | `pnpm validate` | tsc --noEmit |
 | `pnpm lint` | eslint (flat config) |
 | `pnpm build` | production Next build |
-| `pnpm test:int` | vitest — 22 integration suites, 232 tests (isolated `undreseller_test` via `test.env`) |
+| `pnpm test:int` | vitest — 32 integration suites (isolated `undreseller_test` via `test.env`) |
 | `pnpm eval:ai` | live 26-case AI triage benchmark against local LM Studio |
 | `pnpm test:e2e` | playwright (spec 015 regression suite; uses `E2E_GATEWAY=fake` — no Stripe/Resend keys needed) |
 | `pnpm stripe-webhooks` | stripe CLI forward → `/api/payments/stripe/webhooks` (dev) |
@@ -114,32 +119,37 @@ npx playwright test --config=playwright.config.ts tests/e2e/booking.e2e.spec.ts 
                     ├── storefront: /shop /book /book/[slug] /checkout /orders
                     │   waitlist + cancel/reschedule/acknowledge token pages
                     ├── /api: booking (two-phase OTP) · approvals · waitlist ·
-                    │   calendar feed (ICS) · telegram webhooks · stripe
+                    │   calendar feed (ICS) · telegram webhooks · stripe ·
+                    │   memberships · referral · gift-cards · reviews · wallet · consent · ops
                     └── (payload) admin panel (OWNER-only)
                           │
                           ▼
-                 Payload 3.93 (Local API + REST; GraphQL disabled in prod)
-                    ├── BookingIntents · SlotReservations (FSM) · WaitlistEntries
-                    ├── TelegramOutbox · TgLink · Blacklist · InboxEvent
-                    ├── AuditEvents (append-only) · EmailDeliveryLog · PaymentEvents
-                    └── @payloadcms/db-postgres ──► PostgreSQL 16
+Payload 3.93 (Local API + REST; GraphQL disabled in prod)
+                     ├── BookingIntents · SlotReservations (FSM) · WaitlistEntries
+                     ├── TelegramOutbox · TgLink · Blacklist · InboxEvent
+                     ├── AuditEvents (append-only) · EmailDeliveryLog · PaymentEvents
+                     ├── CreditLedger · MembershipPlans · PlanVersions · Memberships
+                     ├── GiftCards · GiftCardTransactions · ReferralCodes · ReferralRedemptions
+                     ├── WalletPasses · Reviews · BookingConsentSnapshots · ConsentRecords · ConsentRetentionExemption · PaymentLinks
+                     └── @payloadcms/db-postgres ──► PostgreSQL 16
                           │  GiST EXCLUDE + advisory locks (double-booking)
                           ▼
-                 Stripe PaymentIntent (checkout + deposits; Payload Jobs ×9 sweeps/tasks)
+                 Stripe PaymentIntent (checkout + deposits; Payload Jobs ×14 sweeps/tasks)
 ```
 
-- **Booking FSM** — pure kernel `src/lib/kernel/bookingFsm.ts` (two-track FREE/PREPAID, hold TTL 15m, UNDERPAID staff resolution); IO layer — `src/lib/booking/bookingService.ts` (the sole status writer, xact advisory lock).
+- **Booking FSM** — pure kernel `src/lib/kernel/bookingFsm.ts` (two-track FREE/PREPAID, hold TTL 15m, UNDERPAID staff resolution, CREDIT_COVERED event); IO layer — `src/lib/booking/bookingService.ts` (the sole status writer, xact advisory lock) + `refundService.ts`.
 - **Trust gate** — `POST /api/booking` phase 1 creates an intent + OTP email (202); phase 2 verifies OTP → books (201); valid trust-cookie (HMAC, 90d) skips OTP.
 - **Availability** — pure `src/lib/availability/computeSlots.ts` + DB resolver + 20s slot cache; public `GET /api/availability`.
+- **Subscriptions & memberships** — `src/lib/memberships/` (plans, versions, grants, ledger), `src/lib/refunds/` (finality, quiescence), `src/lib/referrals/`, `src/lib/giftCards/`, `src/lib/reviews/`, `src/lib/walletPasses/`, `src/lib/consent/`, `src/lib/ops/`.
 - **Fail-closed** everywhere: secrets, access, default-deny collections, `REPLICA_COUNT=1` boot assertion.
 
 ---
 
 ## Tests
 
-**21 suites / 212 tests** (vitest, isolated test DB — never touches dev):
+**32 suites** (vitest, isolated test DB — never touches dev):
 
-booking-fsm (43 scenarios) · trust-gate (22) · payments-invariants (13) · calendar-feed (11) · booking-service (12) · availability BVA (11) · waitlist (11) · prepaid-booking (10) · booking-route (10) · local-ai-triage (10) · telegram-client/outbox (13) · tokens-sweep (6) · gist-race (100 concurrent inserts → 1/99×23P01) · refund-policy · deposit-flow · rate-limit · error-shapes · access-roles · bootstrap-token.
+booking-fsm · trust-gate · payments-invariants · payments-webhooks · calendar-feed · booking-service · availability · waitlist · prepaid-booking · booking-route · local-ai-triage · telegram-client · telegram-outbox · tokens-sweep · gist-race · refund-policy · refunds-guards · refund-effects · late-payment · deposit-flow · rate-limit · error-shapes · access-roles · bootstrap-token · composite-booking · settlement · schema-parity · expiry-sweep · bounded-map · api · spec018.
 
 Legacy regression baseline: 58 suites / 436 tests — the source of test design.
 
@@ -149,11 +159,11 @@ Legacy regression baseline: 58 suites / 436 tests — the source of test design.
 
 - **Architecture (as-built v3.1.0)**: [`specs/main/architecture.md`](specs/main/architecture.md)
 - **Requirements map**: [`specs/main/requirements.md`](specs/main/requirements.md)
-- **Specs 001–010, 012–013 (implemented)**: see hub table · **011-multitenant**: [`specs/011-multitenant/design.md`](specs/011-multitenant/design.md) (frozen)
-- **SpecKit pipeline**: `/speckit.specify → .requirements-audit → .plan → .tasks → .test-design → .analyze → .review (×2) → .implement → .qa-signoff` — constitution [`.specify/memory/constitution.md`](.specify/memory/constitution.md) v1.10.1
+- **Specs 001–010, 012–018 (implemented)**: see hub table · **011-multitenant**: [`specs/011-multitenant/design.md`](specs/011-multitenant/design.md) (frozen)
+- **SpecKit pipeline**: `/speckit.specify → .requirements-audit → .plan → .tasks → .test-design → .analyze → .review (×2) → .implement → .qa-signoff` — constitution [`.specify/memory/constitution.md`](.specify/memory/constitution.md) v1.5.0
 
 ## Infrastructure
 
 - Docker: `docker-compose.yml` — Postgres 16 (Memory Fencing 4096/2048M); app service ≤500 MB (deploy runbook)
-- Migrations: `payload migrate` (prod) — 5 migrations incl. domain schema (12 tables), deposit enum, and local AI triage; dev — push
+- Migrations: `payload migrate` (prod) — expand/contract migrations incl. domain schema (12 tables), deposit enum, memberships schema, local AI triage, consent snapshot, referral/loyalty/reviews; dev — push
 - Variables: see `.env.example` (`PAYLOAD_SECRET` fail-throw at boot; all HMAC/OTP tokens are keyed on it — rotation invalidates one-time links)
