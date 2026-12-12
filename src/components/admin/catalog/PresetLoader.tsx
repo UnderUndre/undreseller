@@ -53,6 +53,7 @@ export const PresetLoader: React.FC<PresetLoaderProps> = ({ locale, onBatchCreat
     setError(null)
     setMessage(null)
     try {
+      // eslint-disable-next-line react-hooks/purity -- idempotency key minted in the click handler, not during render
       const idempotencyKey = `preset-${presetId}-${Date.now()}`
       const res = await fetch('/api/admin/catalog/presets', {
         method: 'POST',
