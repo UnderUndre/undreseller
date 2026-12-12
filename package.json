@@ -5,15 +5,15 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "cross-env NODE_OPTIONS=\"--no-deprecation --max-old-space-size=2048\" next build",
-    "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev -p 3000 -H 0.0.0.0",
+    "build": "cross-env NODE_OPTIONS=\"--no-deprecation --max-old-space-size=1536\" next build",
+    "catalog": "tsx src/cli/catalog.ts",
+    "dev": "NODE_OPTIONS=\"--no-deprecation --max-old-space-size=1536\" next dev -p 3000 -H 0.0.0.0",
     "dev:prod": "cross-env NODE_OPTIONS=--no-deprecation rm -rf .next && npm run build && npm start",
     "eval:ai": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/eval-local-llm.ts",
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
     "generate:types": "cross-env NODE_OPTIONS=--no-deprecation payload generate:types",
     "ii": "cross-env NODE_OPTIONS=--no-deprecation npm install",
     "lint": "cross-env NODE_OPTIONS=--no-deprecation eslint .",
-    "prepare": "git config core.hooksPath .githooks || true",
     "ops:sign-devops-proof": "tsx scripts/sign-instance-devops-proof.ts",
     "lint:fix": "cross-env NODE_OPTIONS=--no-deprecation eslint . --fix",
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
@@ -49,10 +49,12 @@
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.0",
     "cross-env": "^7.0.3",
+    "csv-parse": "^7.0.3",
     "date-fns": "^4.1.0",
     "dotenv": "^8.2.0",
     "embla-carousel-auto-scroll": "^8.1.5",
     "embla-carousel-react": "^8.5.2",
+    "fflate": "^0.8.4",
     "geist": "^1.3.0",
     "grammy": "^1.46.0",
     "graphql": "^16.8.2",
@@ -68,10 +70,13 @@
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "react-hook-form": "7.71.1",
+    "read-excel-file": "^9.3.26",
     "sharp": "0.35.4",
     "sonner": "^1.7.2",
     "stripe": "18.5.0",
-    "tailwind-merge": "^3.4.0"
+    "tailwind-merge": "^3.4.0",
+    "write-excel-file": "^4.1.13",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
@@ -85,7 +90,6 @@
     "@types/pg": "^8.20.0",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "@vercel/git-hooks": "^1.0.0",
     "@vitejs/plugin-react": "4.5.2",
     "eslint": "^9.16.0",
     "eslint-config-next": "16.3.3",
@@ -105,7 +109,13 @@
     "vitest": "4.0.18"
   },
   "overrides": {
-    "next": "16.5.0"
+    "next": "16.5.0",
+    "fflate": "^0.8.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "fflate": "^0.8.4"
+    }
   },
   "engines": {
     "node": "^22.23.4 || >=24.22.1"

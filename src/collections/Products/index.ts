@@ -26,6 +26,16 @@ export const ProductsCollection: CollectionOverride = ({ defaultCollection }) =>
   ...defaultCollection,
   admin: {
     ...defaultCollection?.admin,
+    components: {
+      ...defaultCollection?.admin?.components,
+      edit: {
+        ...defaultCollection?.admin?.components?.edit,
+        beforeDocumentControls: [
+          ...(defaultCollection?.admin?.components?.edit?.beforeDocumentControls ?? []),
+          '@/components/admin/catalog/CloneServiceButton#CloneServiceButton',
+        ],
+      },
+    },
     defaultColumns: ['title', 'enableVariants', '_status', 'variants.variants'],
     livePreview: {
       url: ({ data, req }) =>

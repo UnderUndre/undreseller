@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events'
+import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import { PGlite } from '@electric-sql/pglite'
@@ -27,6 +28,15 @@ interface PgQueryResult {
 declare global {
   var __undresellerPglitePromise: Promise<PGlite> | undefined
   var __undresellerPgliteTxQueue: Promise<void> | undefined
+  var __undresellerPgliteFallbackActive: boolean | undefined
+}
+
+/**
+ * Returns true if the app is currently using the embedded PGlite database
+ * (either selected upfront or activated via runtime fallback).
+ */
+export function isUsingEmbeddedPglite(): boolean {
+  return shouldUseEmbeddedPglite() || Boolean(globalThis.__undresellerPgliteFallbackActive)
 }
 
 /**
@@ -52,9 +62,50 @@ export function shouldUseEmbeddedPglite(): boolean {
   }
 }
 
+const CONNECTION_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOENT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ECONNRESET',
+])
+
+function isConnectionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const e = err as { code?: unknown; message?: unknown; errors?: unknown[] }
+  if (typeof e.code === 'string' && CONNECTION_ERROR_CODES.has(e.code)) {
+    return true
+  }
+  if (Array.isArray(e.errors) && e.errors.some((inner) => isConnectionError(inner))) {
+    return true
+  }
+  const msg = typeof e.message === 'string' ? e.message.toLowerCase() : ''
+  return (
+    msg.includes('econnrefused') ||
+    msg.includes('enotfound') ||
+    msg.includes('eai_again') ||
+    msg.includes('etimedout') ||
+    msg.includes('ehostunreach') ||
+    msg.includes('timeout expired') ||
+    msg.includes('connection terminated') ||
+    msg.includes('could not connect')
+  )
+}
+
 async function createPgliteInstance(): Promise<PGlite> {
   const isBuildPhase = process.env.NEXT_PHASE === 'phase-production-build'
   const dataDir = isBuildPhase ? 'memory://' : path.join(os.tmpdir(), 'undreseller-pglite-data')
+
+  if (dataDir !== 'memory://') {
+    try {
+      fs.rmSync(path.join(dataDir, 'postmaster.pid'), { force: true })
+    } catch {
+      // Non-fatal
+    }
+  }
 
   let db: PGlite
   try {
@@ -235,14 +286,132 @@ class PGlitePool extends EventEmitter {
   }
 }
 
+class ResilientPool extends EventEmitter {
+  private realPool: pg.Pool | null = null
+  private fallbackPool: PGlitePool | null = null
+  private verifiedReal = false
+
+  constructor(options?: pg.PoolConfig) {
+    super()
+    if (globalThis.__undresellerPgliteFallbackActive) {
+      this.fallbackPool = new PGlitePool()
+    } else {
+      const poolOpts: pg.PoolConfig = {
+        connectionTimeoutMillis: 2500,
+        ...(options ?? {}),
+      }
+      this.realPool = new pg.Pool(poolOpts)
+      this.realPool.on('error', (err) => {
+        if (this.fallbackPool) return
+        this.emit('error', err)
+      })
+    }
+  }
+
+  get totalCount(): number {
+    return this.fallbackPool ? this.fallbackPool.totalCount : (this.realPool?.totalCount ?? 0)
+  }
+
+  get idleCount(): number {
+    return this.fallbackPool ? this.fallbackPool.idleCount : (this.realPool?.idleCount ?? 0)
+  }
+
+  get waitingCount(): number {
+    return this.fallbackPool ? this.fallbackPool.waitingCount : (this.realPool?.waitingCount ?? 0)
+  }
+
+  private activateFallback(err: unknown): PGlitePool {
+    if (!this.fallbackPool) {
+      const msg = err instanceof Error ? err.message : String(err)
+      console.warn(
+        `[db] External Postgres unreachable (${msg}); falling back to embedded PGlite.`,
+      )
+      globalThis.__undresellerPgliteFallbackActive = true
+      const stale = this.realPool
+      this.realPool = null
+      if (stale) {
+        stale.end().catch(() => {})
+      }
+      this.fallbackPool = new PGlitePool()
+    }
+    return this.fallbackPool
+  }
+
+  async connect(): Promise<pg.PoolClient | PGliteClient> {
+    if (this.fallbackPool || globalThis.__undresellerPgliteFallbackActive) {
+      if (!this.fallbackPool) this.fallbackPool = new PGlitePool()
+      return this.fallbackPool.connect()
+    }
+
+    try {
+      const client = await this.realPool!.connect()
+      this.verifiedReal = true
+      return client
+    } catch (err) {
+      if (!this.verifiedReal && isConnectionError(err)) {
+        const fb = this.activateFallback(err)
+        return fb.connect()
+      }
+      throw err
+    }
+  }
+
+  async query(
+    queryOrConfig: string | PgQueryConfig,
+    valuesOrCb?: unknown[] | ((err: Error | null, res?: PgQueryResult) => void),
+    maybeCb?: (err: Error | null, res?: PgQueryResult) => void,
+  ): Promise<PgQueryResult> {
+    if (this.fallbackPool || globalThis.__undresellerPgliteFallbackActive) {
+      if (!this.fallbackPool) this.fallbackPool = new PGlitePool()
+      return this.fallbackPool.query(queryOrConfig, valuesOrCb, maybeCb)
+    }
+
+    try {
+      const res = await (this.realPool as unknown as {
+        query: (
+          q: string | PgQueryConfig,
+          v?: unknown[] | ((err: Error | null, res?: PgQueryResult) => void),
+          cb?: (err: Error | null, res?: PgQueryResult) => void,
+        ) => Promise<PgQueryResult>
+      }).query(queryOrConfig, valuesOrCb, maybeCb)
+      this.verifiedReal = true
+      return res
+    } catch (err) {
+      if (!this.verifiedReal && isConnectionError(err)) {
+        const fb = this.activateFallback(err)
+        return fb.query(queryOrConfig, valuesOrCb, maybeCb)
+      }
+      throw err
+    }
+  }
+
+  async end(): Promise<void> {
+    if (this.realPool) {
+      const pool = this.realPool
+      this.realPool = null
+      await pool.end().catch(() => {})
+    }
+    if (this.fallbackPool) {
+      await this.fallbackPool.end()
+    }
+  }
+}
+
 export function getResilientPg(): typeof pg {
-  if (!shouldUseEmbeddedPglite()) {
+  if (shouldUseEmbeddedPglite()) {
+    return {
+      ...pg,
+      Pool: PGlitePool as unknown as typeof pg.Pool,
+      Client: PGliteClient as unknown as typeof pg.Client,
+    } as typeof pg
+  }
+
+  if (process.env.VITEST === 'true' || process.env.REQUIRE_EXTERNAL_POSTGRES === 'true') {
     return pg
   }
 
   return {
     ...pg,
-    Pool: PGlitePool as unknown as typeof pg.Pool,
-    Client: PGliteClient as unknown as typeof pg.Client,
+    Pool: ResilientPool as unknown as typeof pg.Pool,
   } as typeof pg
 }

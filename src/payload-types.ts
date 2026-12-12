@@ -114,6 +114,7 @@ export interface Config {
     'wallet-passes': WalletPass;
     'payment-links': PaymentLink;
     reviews: Review;
+    'catalog-import-batches': CatalogImportBatch;
     forms: Form;
     'form-submissions': FormSubmission;
     addresses: Address;
@@ -175,6 +176,7 @@ export interface Config {
     'wallet-passes': WalletPassesSelect<false> | WalletPassesSelect<true>;
     'payment-links': PaymentLinksSelect<false> | PaymentLinksSelect<true>;
     reviews: ReviewsSelect<false> | ReviewsSelect<true>;
+    'catalog-import-batches': CatalogImportBatchesSelect<false> | CatalogImportBatchesSelect<true>;
     forms: FormsSelect<false> | FormsSelect<true>;
     'form-submissions': FormSubmissionsSelect<false> | FormSubmissionsSelect<true>;
     addresses: AddressesSelect<false> | AddressesSelect<true>;
@@ -232,6 +234,7 @@ export interface Config {
       'gift-card-expiry': TaskGiftCardExpiry;
       'rebook-sweep': TaskRebookSweep;
       'review-request-sweep': TaskReviewRequestSweep;
+      'catalog-import-apply': TaskCatalogImportApply;
       inline: {
         input: unknown;
         output: unknown;
@@ -303,6 +306,10 @@ export interface User {
   };
   updatedAt: string;
   createdAt: string;
+  enableAPIKey?: boolean | null;
+  apiKey?: string | null;
+  apiKeyIndex?: string | null;
+  hasAPIKey?: boolean | null;
   email: string;
   resetPasswordToken?: string | null;
   resetPasswordExpiration?: string | null;
@@ -1907,6 +1914,90 @@ export interface Review {
   createdAt: string;
 }
 /**
+ * Audit trail of staged, applied, published, and rolled-back catalog import batches (spec 019).
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "catalog-import-batches".
+ */
+export interface CatalogImportBatch {
+  id: number;
+  source: 'csv' | 'xlsx' | 'jsonl' | 'cli' | 'preset' | 'bulk_edit';
+  status:
+    | 'staging'
+    | 'planned'
+    | 'applying'
+    | 'applied'
+    | 'partial'
+    | 'failed'
+    | 'published'
+    | 'rolling_back'
+    | 'rolled_back'
+    | 'rollback_failed';
+  actorUser?: (number | null) | User;
+  idempotencyKey?: string | null;
+  payloadSha256?: string | null;
+  totalRows: number;
+  processedRows: number;
+  createdCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  /**
+   * Staged normalized plan payload; nulled after 90 days by gdprPurge.
+   */
+  stagedPlanJson?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  summaryJson?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  errorsJson?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  warningsJson?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  rollbackSnapshotJson?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  chunksReceived?: number | null;
+  appliedAt?: string | null;
+  publishedAt?: string | null;
+  rolledBackAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "form-submissions".
  */
@@ -2009,7 +2100,8 @@ export interface PayloadJob {
           | 'dispute-evidence-purge'
           | 'gift-card-expiry'
           | 'rebook-sweep'
-          | 'review-request-sweep';
+          | 'review-request-sweep'
+          | 'catalog-import-apply';
         taskID: string;
         input?:
           | {
@@ -2061,6 +2153,7 @@ export interface PayloadJob {
         | 'gift-card-expiry'
         | 'rebook-sweep'
         | 'review-request-sweep'
+        | 'catalog-import-apply'
       )
     | null;
   queue?: string | null;
@@ -2210,6 +2303,10 @@ export interface PayloadLockedDocument {
         value: number | Review;
       } | null)
     | ({
+        relationTo: 'catalog-import-batches';
+        value: number | CatalogImportBatch;
+      } | null)
+    | ({
         relationTo: 'forms';
         value: number | Form;
       } | null)
@@ -2304,6 +2401,10 @@ export interface UsersSelect<T extends boolean = true> {
   addresses?: T;
   updatedAt?: T;
   createdAt?: T;
+  enableAPIKey?: T;
+  apiKey?: T;
+  apiKeyIndex?: T;
+  hasAPIKey?: T;
   email?: T;
   resetPasswordToken?: T;
   resetPasswordExpiration?: T;
@@ -2959,6 +3060,34 @@ export interface ReviewsSelect<T extends boolean = true> {
   status?: T;
   moderationNote?: T;
   publishedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "catalog-import-batches_select".
+ */
+export interface CatalogImportBatchesSelect<T extends boolean = true> {
+  source?: T;
+  status?: T;
+  actorUser?: T;
+  idempotencyKey?: T;
+  payloadSha256?: T;
+  totalRows?: T;
+  processedRows?: T;
+  createdCount?: T;
+  updatedCount?: T;
+  skippedCount?: T;
+  failedCount?: T;
+  stagedPlanJson?: T;
+  summaryJson?: T;
+  errorsJson?: T;
+  warningsJson?: T;
+  rollbackSnapshotJson?: T;
+  chunksReceived?: T;
+  appliedAt?: T;
+  publishedAt?: T;
+  rolledBackAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -3853,6 +3982,20 @@ export interface TaskReviewRequestSweep {
   output: {
     sentCount: number;
     purgedRejectedCount: number;
+  };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskCatalog-import-apply".
+ */
+export interface TaskCatalogImportApply {
+  input: {
+    batchId: number;
+  };
+  output: {
+    done?: boolean | null;
+    processedInStep?: number | null;
+    status?: string | null;
   };
 }
 /**

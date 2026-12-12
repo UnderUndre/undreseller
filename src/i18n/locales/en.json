@@ -77,5 +77,86 @@
     "tokenInvalid": "Invalid link or the window has expired — submit a new request.",
     "networkError": "Network error, try again.",
     "failed": "Failed: {error}"
+  },
+  "catalogImport": {
+    "title": "Catalog Import & Onboarding",
+    "subtitle": "Stage services, resources, and schedules safely as drafts before publishing.",
+    "downloadTemplate": "Download .xlsx Template",
+    "exportJsonl": "Export JSONL",
+    "exportCsv": "Export CSV",
+    "tabs": {
+      "import": "Spreadsheet / JSONL Import",
+      "batches": "Batches & Publish",
+      "presets": "Starter Presets",
+      "schedule": "Schedules & Holidays",
+      "bulk": "Bulk Price & Policy Editor"
+    },
+    "wizard": {
+      "uploadLabel": "Upload .xlsx, .csv, or .jsonl catalog file",
+      "uploadHint": "Parsed locally in your browser (max 2,000 rows, 5 MB). Nothing goes live until published.",
+      "presetLabel": "Source format preset",
+      "priceUnitLabel": "Price column unit",
+      "priceUnitMajor": "Major USD dollars (e.g. 45.00 or $45)",
+      "priceUnitMinor": "Minor USD cents (e.g. 4500)",
+      "previewTitle": "Mapped preview",
+      "runDryRun": "Run Dry-Run Validation",
+      "planning": "Validating…",
+      "applyDrafts": "Apply as Drafts",
+      "applying": "Staging drafts…",
+      "reset": "Clear file",
+      "noFileYet": "Select a spreadsheet or JSONL file to begin."
+    },
+    "batch": {
+      "historyTitle": "Import Batch History",
+      "emptyHistory": "No import batches yet.",
+      "refresh": "Refresh",
+      "publishAll": "Publish All Valid Drafts",
+      "publishing": "Publishing…",
+      "activateResources": "Activate new resources",
+      "activateMemberships": "Activate new membership plans",
+      "rollback": "Rollback",
+      "rollingBack": "Rolling back…",
+      "confirmRollback": "Confirm Rollback",
+      "cancel": "Cancel",
+      "warningsTitle": "Warnings",
+      "errorsTitle": "Validation Errors"
+    },
+    "presets": {
+      "title": "Vertical Starter Packs",
+      "subtitle": "Load a ready-to-edit service catalog, staff stations, and weekly hours as drafts.",
+      "stageDrafts": "Stage Starter Pack as Drafts",
+      "staging": "Staging…"
+    },
+    "schedule": {
+      "copyTitle": "Copy Weekly Hours",
+      "templateTitle": "Apply Weekday Template",
+      "holidaysTitle": "Import Closed Holidays",
+      "sourceResource": "Copy hours from",
+      "targetResources": "Target resources",
+      "runPlan": "Plan Schedule Batch"
+    },
+    "bulk": {
+      "title": "Bulk Price & Booking Policy Editor",
+      "subtitle": "Adjust selected services and stage changes through the audited import pipeline.",
+      "priceAdjustPercent": "Adjust selected prices",
+      "applyAdjustment": "Preview %",
+      "stageChanges": "Stage Bulk Edit"
+    },
+    "readiness": {
+      "title": "Launch Readiness Checklist",
+      "readyBadge": "Ready for online bookings",
+      "blockedBadge": "Action needed before launch",
+      "openImport": "Open Catalog Import",
+      "openBooking": "View /book",
+      "shopTimezone": "Shop timezone configured",
+      "publishedBookable": "At least 1 published bookable service",
+      "activeResourceHours": "At least 1 active resource with weekly hours",
+      "validDeposits": "All published deposit policies valid"
+    },
+    "clone": {
+      "button": "Clone as Draft",
+      "cloning": "Cloning…",
+      "error": "Could not clone service"
+    }
   }
 }

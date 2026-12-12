@@ -19,6 +19,7 @@ import { AuditEvents } from '@/collections/AuditEvents'
 import { Blacklist } from '@/collections/Blacklist'
 import { BookingIntents } from '@/collections/BookingIntents'
 import { Categories } from '@/collections/Categories'
+import { CatalogImportBatches } from '@/collections/CatalogImportBatches'
 import { EmailDeliveryLog } from '@/collections/EmailDeliveryLog'
 import { InboxEvent } from '@/collections/InboxEvent'
 import { Media } from '@/collections/Media'
@@ -63,13 +64,56 @@ import { disputeEvidencePurgeTask } from '@/jobs/disputeEvidencePurge'
 import { giftCardExpiryTask } from '@/jobs/giftCardExpiry'
 import { rebookSweepTask } from '@/jobs/rebookSweep'
 import { reviewRequestSweepTask } from '@/jobs/reviewRequestSweep'
+import { catalogImportApplyTask } from '@/jobs/catalogImportApply'
 import { plugins } from './plugins'
 import { migrations } from '@/migrations'
-import { getResilientPg, shouldUseEmbeddedPglite } from '@/lib/db/pglitePg'
+import { getResilientPg, isUsingEmbeddedPglite } from '@/lib/db/pglitePg'
+import { resolvePayloadSecret } from '@/lib/security/payloadSecret'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
-const useEmbeddedDb = shouldUseEmbeddedPglite()
+
+const baseDbAdapter = postgresAdapter({
+  pg: getResilientPg() as unknown as Parameters<typeof postgresAdapter>[0]['pg'],
+  pool: process.env.SQL_HOST
+    ? {
+        host: process.env.SQL_HOST,
+        user: process.env.SQL_USER,
+        password: process.env.SQL_PASSWORD,
+        database: process.env.SQL_DB_NAME,
+      }
+    : {
+        connectionString:
+          process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/undreseller',
+      },
+  prodMigrations: migrations,
+  // Explicit PAYLOAD_PUSH_SCHEMA=false always wins for external Postgres
+  // (test/CI contours run against migrated scratch DBs); when embedded PGlite
+  // is active (either directly or via runtime fallback), schema push stays enabled.
+  push: process.env.PAYLOAD_PUSH_SCHEMA !== 'false',
+})
+
+const resilientDbAdapter: typeof baseDbAdapter = {
+  ...baseDbAdapter,
+  init: (initArgs) => {
+    const adapter = baseDbAdapter.init(initArgs)
+    let explicitPush = adapter.push
+    Object.defineProperty(adapter, 'push', {
+      configurable: true,
+      enumerable: true,
+      get() {
+        if (isUsingEmbeddedPglite() && process.env.PAYLOAD_MIGRATING !== 'true') {
+          return true
+        }
+        return explicitPush
+      },
+      set(val) {
+        explicitPush = val
+      },
+    })
+    return adapter
+  },
+}
 
 export default buildConfig({
   admin: {
@@ -80,6 +124,12 @@ export default buildConfig({
       // The `BeforeDashboard` component renders the 'welcome' block that you see after logging into your admin panel.
       // Feel free to delete this at any time. Simply remove the line below and the import `BeforeDashboard` statement on line 15.
       beforeDashboard: ['@/components/BeforeDashboard#BeforeDashboard'],
+      views: {
+        catalogImport: {
+          Component: '@/components/admin/catalog/CatalogImportPage#CatalogImportPage',
+          path: '/catalog-import',
+        },
+      },
     },
     user: Users.slug,
   },
@@ -122,25 +172,10 @@ export default buildConfig({
     WalletPasses,
     PaymentLinks,
     Reviews,
+    // 019 catalog import & AI agents
+    CatalogImportBatches,
   ],
-  db: postgresAdapter({
-    pg: getResilientPg() as unknown as Parameters<typeof postgresAdapter>[0]['pg'],
-    pool: process.env.SQL_HOST
-      ? {
-          host: process.env.SQL_HOST,
-          user: process.env.SQL_USER,
-          password: process.env.SQL_PASSWORD,
-          database: process.env.SQL_DB_NAME,
-        }
-      : {
-          connectionString:
-            process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/undreseller',
-        },
-    prodMigrations: migrations,
-    // Explicit PAYLOAD_PUSH_SCHEMA=false always wins (test/CI contours run
-    // against migrated scratch DBs); embedded mode only matters via the default.
-    push: process.env.PAYLOAD_PUSH_SCHEMA !== 'false',
-  }),
+  db: resilientDbAdapter,
   editor: lexicalEditor({
     features: () => {
       return [
@@ -204,20 +239,17 @@ export default buildConfig({
       giftCardExpiryTask,
       rebookSweepTask,
       reviewRequestSweepTask,
+      catalogImportApplyTask,
     ],
     // 004 review F6: outbox dispatch needs the 30s cadence (default 60s/limit 10
     // would sleep through the queue SLA); limit 25 matches the batch size.
-    autoRun: useEmbeddedDb ? [] : [{ cron: '*/30 * * * * *', queue: 'default', limit: 25 }],
+    autoRun: () =>
+      isUsingEmbeddedPglite() ? [] : [{ cron: '*/30 * * * * *', queue: 'default', limit: 25 }],
   },
   plugins,
-  // Fail-closed canon (code-review F-03): an empty/missing signing secret must
-  // abort the boot with an explicit diagnostic, never fall back to '' or a
-  // known default (access-roles SEC-3 test).
-  secret:
-    process.env.PAYLOAD_SECRET ||
-    (() => {
-      throw new Error('PAYLOAD_SECRET is required (fail-closed): set it in .env before booting')
-    })(),
+  // Fail-closed in tests (code-review F-03 / access-roles SEC-3); ephemeral
+  // per-process random secret in dev/build when PAYLOAD_SECRET is not set yet.
+  secret: resolvePayloadSecret(),
   typescript: {
     outputFile: path.resolve(dirname, 'payload-types.ts'),
   },

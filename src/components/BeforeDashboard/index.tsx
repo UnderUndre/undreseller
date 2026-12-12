@@ -1,6 +1,7 @@
 import { Banner } from '@payloadcms/ui'
 import React from 'react'
 
+import { ReadinessWidget } from './ReadinessWidget'
 import { SeedButton } from './SeedButton'
 import './index.scss'
 
@@ -12,6 +13,7 @@ export const BeforeDashboard: React.FC = () => {
       <Banner className={`${baseClass}__banner`} type="success">
         <h4>Welcome to your dashboard!</h4>
       </Banner>
+      <ReadinessWidget />
       Here&apos;s what to do next:
       <ul className={`${baseClass}__instructions`}>
         <li>

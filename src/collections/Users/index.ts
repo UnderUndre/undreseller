@@ -43,6 +43,26 @@ export const Users: CollectionConfig = {
   },
   auth: {
     tokenExpiration: 1209600,
+    useAPIKey: true,
+  },
+  hooks: {
+    beforeChange: [
+      ({ data, originalDoc, req }) => {
+        if (!data) return data
+        const targetRoles = (data.roles ?? originalDoc?.roles) as string[] | undefined
+        const targetIsOwner = hasMinimumRole(targetRoles, 'OWNER')
+        const actorIsOwner = Boolean(req.user && hasMinimumRole(req.user.roles, 'OWNER'))
+        const isLocalBypass = !req.user && req.payloadAPI === 'local'
+
+        // Only OWNER accounts may hold API keys, and only an OWNER (or local
+        // server-side bootstrap) may enable or rotate them (spec 019 SEC-019-01).
+        if (!targetIsOwner || (!actorIsOwner && !isLocalBypass)) {
+          data.enableAPIKey = false
+          data.apiKey = null
+        }
+        return data
+      },
+    ],
   },
   fields: [
     {

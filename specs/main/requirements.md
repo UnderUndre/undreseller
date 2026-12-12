@@ -87,6 +87,11 @@
 - Async Payload Job `ai-triage` (`retries: 0`, `deleteJobOnComplete: true`, atomic CAS claim + post-cancel guard); `GET /api/approvals` (OPERATOR+) выдаёт `aiTriage`; `gdprPurge` обнуляет `customer_notes` / `ai_triage_json` > 90d.
 - Live eval suite (`tests/eval/triage-dataset.json`, 26 кейсов, `pnpm eval:ai`); Expand-only миграция `20261118_000001_local_ai_triage`.
 
+### 019-catalog-import-ai-agents (as-built, Wave 1 MVP)
+- **Canonical Import Spine (`catalogImportService` + `CatalogImportBatches`)**: 10-state FSM (`staging → planned → queued → applying → applied → published / rolled_back`), single-flight `pg_advisory_xact_lock`, chunked `catalog-import-apply` Payload Job (`<= 25` rows/step), `overrideAccess: false` + `user: actorUser`, forced `_status: 'draft'` / `Resources.active: false`, `rollbackSnapshotJson` with referential-safe rollback (preserves booking-referenced rows via draft/deactivation), `clearSlotCache()`, append-only `AuditEvents`, and 90-day `gdprPurge` retention on `staged_plan_json`.
+- **Auth Split**: `Users.auth.useAPIKey: true` restricted strictly to `OWNER` (`beforeChange` hook strips keys for non-`OWNER`); API keys allowed for read/plan/apply/rollback, while `POST /api/admin/catalog/batches/[id]/publish` enforces browser `OWNER` session cookie ONLY (`403 SESSION_REQUIRED_FOR_PUBLISH`).
+- **Browser Wizard, Onboarding UX & Agent CLI**: `/admin/catalog-import` custom view (client-only `.xlsx`/`.csv` wizard with Fresha/Square/YCLIENTS/Template mappers, Batch Review & Publish/Rollback, `barbershop`/`beauty-salon` presets, `WeeklyHours` copy/templates/holidays, Bulk Price/Deposit/Duration editor), validated `.xlsx` template download (`write-excel-file` + OOXML dropdowns), `CloneServiceButton` (`-copy-N` drafts), `ReadinessWidget` («Пусковой кран»), `npm run catalog` CLI (`0/2/3/4/5` exit codes, env-only credentials) + compact `.claude/skills/undreseller-catalog/SKILL.md` (`<= 900` tokens). Expand-only migration `20261212_000001_019_catalog_import_expand`.
+
 ### 011-multitenant — ❄️ FROZEN
 - Только `design.md` (tenant-per-database Approach A для ≤5 клиентов / shared DB Approach B для масштаба); кода нет.
 

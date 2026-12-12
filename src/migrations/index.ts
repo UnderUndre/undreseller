@@ -7,6 +7,7 @@ import * as migration_20261118_000002_composite_booking from './20261118_000002_
 import * as migration_20261122_000002_memberships_schema from './20261122_000002_memberships_schema';
 import * as migration_20261122_000003_memberships from './20261122_000003_memberships';
 import * as migration_20261209_000001_018_expand from './20261209_000001_018_expand';
+import * as migration_20261212_000001_019_catalog_import_expand from './20261212_000001_019_catalog_import_expand';
 
 export const migrations = [
   {
@@ -53,5 +54,10 @@ export const migrations = [
     up: migration_20261209_000001_018_expand.up,
     down: migration_20261209_000001_018_expand.down,
     name: '20261209_000001_018_expand',
+  },
+  {
+    up: migration_20261212_000001_019_catalog_import_expand.up,
+    down: migration_20261212_000001_019_catalog_import_expand.down,
+    name: '20261212_000001_019_catalog_import_expand',
   },
 ];

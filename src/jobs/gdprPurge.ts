@@ -14,6 +14,7 @@ export interface GdprPurgeResult {
   tgLinksPurged: number
   outboxMetaCleared: number
   intentsPurged: number
+  catalogBatchesPurged: number
 }
 
 export async function runGdprPurge(payload: Payload): Promise<GdprPurgeResult> {
@@ -96,7 +97,19 @@ export async function runGdprPurge(payload: Payload): Promise<GdprPurgeResult> {
                )`,
   })
 
-  return { tgLinksPurged, outboxMetaCleared, intentsPurged }
+  // 019 T037: Null staged_plan_json on terminal catalog_import_batches older than 90 days.
+  const catalogPurge = await db.execute({
+    drizzle: db.drizzle,
+    sql: sql`UPDATE catalog_import_batches
+             SET staged_plan_json = NULL, updated_at = now()
+             WHERE status IN ('applied', 'partial', 'failed', 'published', 'rolled_back', 'rollback_failed')
+               AND updated_at < now() - interval '90 days'
+               AND staged_plan_json IS NOT NULL
+             RETURNING id`,
+  })
+  const catalogBatchesPurged = (catalogPurge.rows ?? []).length
+
+  return { tgLinksPurged, outboxMetaCleared, intentsPurged, catalogBatchesPurged }
 }
 
 export const gdprPurgeTask = {

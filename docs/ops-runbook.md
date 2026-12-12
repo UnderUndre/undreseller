@@ -31,3 +31,18 @@ All monetization/growth flags are **OFF by default** and configurable only by `O
   - `gift-card-expiry` (nightly — expires past-due gift cards)
   - `review-request-sweep` (nightly — 24h post-visit review requests + 180d rejected review purge)
 - **6-Month Retention Review**: Every 6 months review `docs/legal/lia-dispute-evidence.md` and verify `dispute-evidence-purge` has zero overdue unpurged rows.
+
+## 6. Catalog Bulk Import & Agent CLI (Spec 019 — Wave 1)
+- **OWNER API Key Management**:
+  - Enable/rotate API keys only for `OWNER` accounts in Payload Admin (`/admin/collections/users`). Non-`OWNER` accounts have `enableAPIKey` stripped by a `beforeChange` hook (`src/collections/Users/index.ts`).
+  - Export credentials strictly via environment variables (`UNDRESELLER_URL`, `UNDRESELLER_API_KEY`) for `npm run catalog -- ...`; never pass keys on the CLI command line (`--api-key`/`--token` fails closed with exit `2`).
+  - API keys can only stage drafts and roll back; live publishing (`POST /api/admin/catalog/batches/[id]/publish`) requires a human `OWNER` browser session cookie (`403 SESSION_REQUIRED_FOR_PUBLISH` otherwise).
+- **Recovering a Stuck `applying` Batch After Restart**:
+  - Single-flight writes use `pg_advisory_xact_lock(hashtext('catalog_import_lock'))`, which PostgreSQL releases automatically if a process crashes.
+  - If a batch remains stuck in `applying` after an abrupt container kill, inspect `catalog_import_batches` (`SELECT id, status, processed_rows, total_rows, updated_at FROM catalog_import_batches WHERE status = 'applying'`), verify no active `catalog-import-apply` job is running, and either re-trigger `POST /api/admin/catalog/batches/<id>/apply` with the original `X-Idempotency-Key` or roll back via `POST /api/admin/catalog/batches/<id>/rollback`.
+- **Memory Fencing (`<= 500 MB` RSS)**:
+  - Browser `.xlsx` parsing executes exclusively client-side (`src/components/admin/catalog/browserXlsxParser.ts`); server routes process `<= 25` rows per chunk and stream CSV via `csv-parse`.
+  - Nightly `gdpr-purge` nulls `catalog_import_batches.staged_plan_json` for terminal batches older than 90 days while retaining `plan_summary_json` and `audit_events`.
+- **Migration Rollback (`20261212_000001_019_catalog_import_expand.ts`)**:
+  - `down()` is guarded against non-empty `catalog_import_batches` tables (throws in production unless explicitly emptied in scratch/test). On high-traffic instances, create `users_api_key_index_idx` `CONCURRENTLY` outside a transaction if `users` exceeds 100k rows.
+

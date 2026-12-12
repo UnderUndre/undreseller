@@ -1,5 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
+import { resolvePayloadSecret } from '@/lib/security/payloadSecret'
+
 /**
  * Token hashing canon: the customer cancel token (002) uses plain sha256; the
  * reschedule token (003 FR-306) uses HMAC-SHA256 keyed by PAYLOAD_SECRET. Both
@@ -7,13 +9,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
  */
 
 function secret(): string {
-  const s = process.env.PAYLOAD_SECRET
-  if (!s) {
-    // Mirrors the boot-time fail-closed canon; unreachable when the app booted
-    // via payload.config (secret is required there).
-    throw new Error('PAYLOAD_SECRET is required for token hashing')
-  }
-  return s
+  return resolvePayloadSecret()
 }
 
 export function sha256Hex(input: string): string {
