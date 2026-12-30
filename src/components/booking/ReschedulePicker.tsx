@@ -1,13 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslations } from 'next-intl'
+
+const EMPTY_ITEM_IDS: string[] = []
 
 /**
  * Reschedule picker (spec 003 US4, review F5): the old slot stays booked until
  * the new slot is committed atomically (POST /api/booking/[id]/reschedule).
  * Closing the tab here is always safe.
  */
-export function ReschedulePicker({ bookingId, token, productId, itemIds = [] }: { bookingId: string; token: string; productId: string; itemIds?: string[] }) {
+export function ReschedulePicker({ bookingId, token, productId, itemIds = EMPTY_ITEM_IDS }: { bookingId: string; token: string; productId: string; itemIds?: string[] }) {
+  const t = useTranslations('booking.reschedule')
   const [date, setDate] = useState('')
   const [slots, setSlots] = useState<{ start: string }[]>([])
   const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
@@ -27,14 +31,26 @@ export function ReschedulePicker({ bookingId, token, productId, itemIds = [] }: 
         }
       }
       const res = await fetch(`/api/availability?${params.toString()}`)
+      if (!res.ok) {
+        setSlots([])
+        setState('error')
+        setMessage(
+          res.status === 404
+            ? t('availabilityNotFound')
+            : res.status === 429
+              ? t('availabilityRateLimited')
+              : t('availabilityLoadError'),
+        )
+        return
+      }
       const data = (await res.json()) as { slots?: { start: string; end: string }[] }
       setSlots(Array.isArray(data.slots) ? data.slots : [])
       setState('idle')
     } catch {
       setState('error')
-      setMessage('Could not load availability.')
+      setMessage(t('networkError'))
     }
-  }, [date, productId, itemIds])
+  }, [date, itemIds, productId, t])
 
   useEffect(() => {
     void loadSlots()
@@ -51,14 +67,14 @@ export function ReschedulePicker({ bookingId, token, productId, itemIds = [] }: 
       const data = (await res.json()) as { newStart?: string; error?: string }
       if (res.ok && data.newStart) {
         setState('done')
-        setMessage(`Moved to ${new Date(data.newStart).toLocaleString()}`)
+        setMessage(t('movedTo', { value: new Date(data.newStart).toLocaleString() }))
       } else {
         setState('error')
-        setMessage(data.error === 'SLOT_TAKEN' ? 'Slot just taken — pick another.' : `Failed: ${data.error ?? res.status}`)
+        setMessage(data.error === 'SLOT_TAKEN' ? t('slotTaken') : t('failed', { error: data.error ?? res.status }))
       }
     } catch {
       setState('error')
-      setMessage('Network error, try again.')
+      setMessage(t('networkError'))
     }
   }
 
@@ -67,12 +83,12 @@ export function ReschedulePicker({ bookingId, token, productId, itemIds = [] }: 
   return (
     <div data-testid="reschedule-picker">
       <label>
-        New date:{' '}
+        {t('newDate')}:{' '}
         <input type="date" data-testid="reschedule-date" value={date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} />
       </label>
       {state === 'error' && <p role="alert" data-testid="reschedule-error">{message}</p>}
       {date && slots.length === 0 && state !== 'loading' ? (
-        <p>No slots for this date.</p>
+        <p>{t('noSlotsForDate')}</p>
       ) : (
         <ul>
           {slots.map((slot) => (

@@ -55,6 +55,7 @@ export function SlotGrid({
   const [conflict, setConflict] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null)
 
   useEffect(() => {
     try {
@@ -76,6 +77,7 @@ export function SlotGrid({
   const loadSlots = useCallback(async () => {
     setLoading(true)
     setConflict(false)
+    setAvailabilityError(null)
     try {
       const params = new URLSearchParams({ service: serviceId, date })
       // 015 (fix AG-F2.1): the primary goes into `items` exactly ONCE — the
@@ -88,10 +90,21 @@ export function SlotGrid({
         }
       }
       const res = await fetch(`/api/availability?${params.toString()}`)
+      if (!res.ok) {
+        setSlots([])
+        setAvailabilityError(
+          res.status === 404
+            ? t('availabilityNotFound')
+            : res.status === 429
+              ? t('availabilityRateLimited')
+              : t('availabilityLoadError'),
+        )
+        return
+      }
       const data = (await res.json()) as { slots?: ComputedSlotDTO[] }
       setSlots(data.slots ?? [])
     } catch {
-      setError(t('networkError'))
+      setAvailabilityError(t('networkError'))
       setSlots([])
     } finally {
       setLoading(false)
@@ -224,7 +237,18 @@ export function SlotGrid({
             </fieldset>
           )}
 
-          {loading ? (
+          {availabilityError ? (
+            <div className="flex flex-col items-start gap-2" role="alert">
+              <p className="text-error text-sm">{availabilityError}</p>
+              <button
+                type="button"
+                onClick={() => void loadSlots()}
+                className="rounded border px-3 py-2 text-sm"
+              >
+                {t('retryAvailability')}
+              </button>
+            </div>
+          ) : loading ? (
             <p className="text-muted-foreground">{t('loadingSlots')}</p>
           ) : slots.length === 0 ? (
             <>

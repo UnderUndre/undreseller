@@ -1,5 +1,6 @@
 import { sql } from '@payloadcms/db-postgres'
 import { getPayload } from 'payload'
+import { getTranslations } from 'next-intl/server'
 
 import configPromise from '@payload-config'
 
@@ -10,12 +11,15 @@ import { verifyTokenHash } from '@/lib/booking/tokens'
  * reschedule token and reports the prefilled service without consuming it.
  * The atomic exchange happens only when the user confirms a new slot (POST). */
 export default async function ReschedulePage(props: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ bookingId?: string; token?: string }>
 }) {
+  const { locale } = await props.params
+  const t = await getTranslations({ locale, namespace: 'booking.reschedulePage' })
   const { bookingId = '', token = '' } = await props.searchParams
 
   if (!bookingId || !token) {
-    return <p>Invalid link: bookingId and token are required.</p>
+    return <p>{t('invalidLink')}</p>
   }
 
   const payload = await getPayload({ config: configPromise })
@@ -29,10 +33,10 @@ export default async function ReschedulePage(props: {
     | { status: string; start_time: string; reschedule_token_hash: string | null; item_id: string | null; items_json: Array<{ productId?: string }> | null }
     | undefined
 
-  if (!row) return <p>Booking not found.</p>
-  if (row.status === 'RELEASED') return <p>This booking is cancelled — nothing to reschedule.</p>
+  if (!row) return <p>{t('notFound')}</p>
+  if (row.status === 'RELEASED') return <p>{t('alreadyCancelled')}</p>
   if (!verifyTokenHash(token, row.reschedule_token_hash)) {
-    return <p>This reschedule link is not valid (possibly already used).</p>
+    return <p>{t('invalidToken')}</p>
   }
 
   // 015 (fix AG-F5): composite containers reschedule against the FULL basket —
@@ -46,13 +50,13 @@ export default async function ReschedulePage(props: {
 
   return (
     <div>
-      <h1>Reschedule booking</h1>
-      <p>Current appointment: {new Date(row.start_time).toLocaleString()}</p>
-      <p>Your appointment stays safe until you confirm a new slot.</p>
+      <h1>{t('heading')}</h1>
+      <p>{t('currentAppointment', { value: new Date(row.start_time).toLocaleString(locale) })}</p>
+      <p>{t('staysSafe')}</p>
       {row.item_id ? (
         <ReschedulePicker productId={row.item_id} bookingId={bookingId} token={token} itemIds={itemIds} />
       ) : (
-        <p>Service reference missing.</p>
+        <p>{t('missingService')}</p>
       )}
     </div>
   )

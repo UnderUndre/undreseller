@@ -1,4 +1,5 @@
 import { getPayload } from 'payload'
+import { getTranslations } from 'next-intl/server'
 
 import configPromise from '@payload-config'
 
@@ -11,30 +12,33 @@ import { verifyCancelToken } from '@/lib/booking/cancelValidation'
  * Workspace) hit this page safely; only the form POST consumes the token.
  */
 export default async function CancelBookingPage(props: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ bookingId?: string; token?: string }>
 }) {
+  const { locale } = await props.params
+  const t = await getTranslations({ locale, namespace: 'booking.cancel' })
   const { bookingId = '', token = '' } = await props.searchParams
 
   if (!bookingId || !token) {
-    return <p>Invalid link: bookingId and token are required.</p>
+    return <p>{t('invalidLink')}</p>
   }
 
   const payload = await getPayload({ config: configPromise })
   const view = await verifyCancelToken(payload, bookingId, token)
 
-  if (!view) return <p>Booking not found.</p>
-  if (!view.valid) return <p>This cancel link is not valid.</p>
-  if (view.status === 'RELEASED') return <p>This booking is already cancelled.</p>
+  if (!view) return <p>{t('notFound')}</p>
+  if (!view.valid) return <p>{t('invalidLinkState')}</p>
+  if (view.status === 'RELEASED') return <p>{t('alreadyCancelled')}</p>
 
   return (
     <div>
-      <h1>Cancel booking</h1>
-      <p>Appointment: {new Date(view.startTime).toLocaleString()}</p>
+      <h1>{t('heading')}</h1>
+      <p>{t('appointment', { value: new Date(view.startTime).toLocaleString(locale) })}</p>
       {view.paymentMode === 'FULL_PREPAYMENT' && (
         <p>
           {view.cutoffPassed
-            ? 'The free-cancellation window has passed: a refund request will be reviewed by staff (24h SLA).'
-            : 'You are inside the free-cancellation window: payment will be refunded automatically.'}
+                ? t('cutoffPassed')
+                : t('insideWindow')}
         </p>
       )}
       <ConfirmCancelForm bookingId={bookingId} token={token} />

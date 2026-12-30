@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useTranslations } from 'next-intl'
 
 /**
  * Client confirmation form (spec 003 US4, review F4): the POST — the only
@@ -8,6 +9,7 @@ import { useState } from 'react'
  * email prefetch scanners that hit the GET page can never burn the token.
  */
 export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; token: string }) {
+  const t = useTranslations('booking.cancel')
   const [step, setStep] = useState<'intercept' | 'confirm'>('intercept')
   const [state, setState] = useState<'idle' | 'working' | 'rescheduling' | 'cancelled' | 'error'>('idle')
   const [message, setMessage] = useState('')
@@ -29,12 +31,12 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
       setState('error')
       setMessage(
         data.error === 'TOKEN_ALREADY_CONSUMED'
-          ? 'This cancellation link has already been used.'
-          : 'Rescheduling is unavailable for this booking. You can still cancel below.',
+          ? t('linkUsed')
+          : t('rescheduleUnavailable'),
       )
     } catch {
       setState('error')
-      setMessage('Network error, try again.')
+      setMessage(t('networkError'))
     }
   }
 
@@ -51,18 +53,18 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
         setState('cancelled')
         setMessage(
           data.refund === 'auto-refunded'
-            ? 'Booking cancelled. Your refund is on its way.'
+            ? t('cancelledRefunded')
             : data.refund === 'refund_requested'
-              ? 'Booking cancelled. A refund request was sent to the staff (24h SLA).'
-              : 'Booking cancelled.',
+              ? t('cancelledRefundRequested')
+              : t('cancelled'),
         )
       } else {
         setState('error')
-        setMessage(data.error === 'TOKEN_ALREADY_CONSUMED' ? 'Already cancelled.' : `Failed: ${data.error ?? res.status}`)
+        setMessage(data.error === 'TOKEN_ALREADY_CONSUMED' ? t('alreadyCancelled') : t('failed', { error: data.error ?? res.status }))
       }
     } catch {
       setState('error')
-      setMessage('Network error, try again.')
+      setMessage(t('networkError'))
     }
   }
 
@@ -72,7 +74,7 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
     return (
       <div className="space-y-4" data-testid="cancel-intercept">
         <p className="text-base">
-          Need a different time? You can reschedule your appointment instead of cancelling.
+          {t('interceptText')}
         </p>
         {state === 'error' && (
           <p role="alert" className="text-sm text-red-700" data-testid="cancel-error">
@@ -87,7 +89,7 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
             data-testid="intercept-reschedule-button"
             className="min-h-11 rounded bg-black px-5 py-2.5 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50"
           >
-            {state === 'rescheduling' ? 'Opening reschedule…' : 'Reschedule instead'}
+            {state === 'rescheduling' ? t('openingReschedule') : t('rescheduleInstead')}
           </button>
           <button
             type="button"
@@ -99,7 +101,7 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
             data-testid="intercept-cancel-anyway-button"
             className="min-h-11 rounded border border-neutral-400 px-5 py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
           >
-            Cancel anyway
+            {t('cancelAnyway')}
           </button>
         </div>
       </div>
@@ -108,7 +110,7 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
 
   return (
     <div className="space-y-4" data-testid="cancel-confirm">
-      <p>Do you really want to cancel this booking?</p>
+      <p>{t('confirmPrompt')}</p>
       {state === 'error' && <p role="alert" className="text-sm text-red-700" data-testid="cancel-error">{message}</p>}
       <div className="flex flex-wrap gap-3">
         <button
@@ -118,7 +120,7 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
           data-testid="cancel-confirm-button"
           className="min-h-11 rounded bg-red-700 px-5 py-2.5 text-sm font-medium text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50"
         >
-          {state === 'working' ? 'Cancelling…' : 'Confirm cancellation'}
+          {state === 'working' ? t('cancelling') : t('confirmCancellation')}
         </button>
         <button
           type="button"
@@ -126,7 +128,7 @@ export function ConfirmCancelForm({ bookingId, token }: { bookingId: string; tok
           disabled={state === 'working'}
           className="min-h-11 rounded border border-neutral-400 px-5 py-2.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50"
         >
-          Back
+          {t('back')}
         </button>
       </div>
     </div>
